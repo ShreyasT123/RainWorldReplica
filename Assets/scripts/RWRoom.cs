@@ -1800,6 +1800,7 @@ namespace RainWorldReplica
         public float waterLevel = 13f * TileSize;
         public bool openSky = true;
         public RoomTheme theme = RoomTheme.ConnectedWorld;
+        public IList<RWCreature> creatures = new List<RWCreature>();
 
         [System.NonSerialized] public Tile[,] tiles;
 
@@ -1841,6 +1842,7 @@ namespace RainWorldReplica
         public void BuildConnectedWorld()
         {
             ClearVisuals();
+            creatures.Clear();
 
             width = 250;
             height = 70;
@@ -1901,9 +1903,11 @@ namespace RainWorldReplica
 
             // Vertical access rod through the divider, connecting the lower chamber
             // to the shortcut pipe so the player can climb up into the industrial side.
+            for (int y = 16; y <= 20; y++)
+                for (int x = 73; x <= 76; x++)
+                    tiles[x, y].type = TileType.Air;
             for (int y = 16; y <= 21; y++)
             {
-                tiles[76, y].type = TileType.Air;
                 tiles[76, y].verticalPole = true;
             }
 
