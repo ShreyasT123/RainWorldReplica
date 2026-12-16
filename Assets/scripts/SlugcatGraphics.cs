@@ -1,4 +1,3 @@
-// ==================== FILE: SlugcatGraphics.cs ====================
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -52,7 +51,6 @@ namespace RainWorldReplica
         {
             this.player = player;
 
-            // 5-segment tail that starts smoothly from the hips
             tail = new TailSegment[5];
             float[] radii = { 5.2f, 4.2f, 3.2f, 2.2f, 1.0f };
             float[] lengths = { 7.5f, 7.0f, 6.5f, 6.0f, 5.5f };
@@ -151,10 +149,7 @@ namespace RainWorldReplica
             dustCursor = (dustCursor + 1) % dustPool.Length;
         }
 
-        public void SpawnExternalDust(Vector2 pos, Vector2 vel)
-        {
-            SpawnDust(pos, vel);
-        }
+        public void SpawnExternalDust(Vector2 pos, Vector2 vel) => SpawnDust(pos, vel);
 
         public void DrawSprites(float timeStacker)
         {
@@ -186,16 +181,16 @@ namespace RainWorldReplica
             float headTilt = bodyAngle * 0.50f - player.Hips.vel.x * 1.1f;
             Quaternion hRot = Quaternion.Euler(0f, 0f, headTilt);
 
-            // 1. Thinner, sleek rounded head
+            // 1. Organic, non-spherical pear/bean shaped head (wider at cheeks, soft brow)
             headTr.position = new Vector3(drawHead.x, drawHead.y, -1.2f);
             headTr.rotation = hRot;
-            headTr.localScale = new Vector3(13.5f, 13.5f, 1f);
+            headTr.localScale = new Vector3(14.8f, 12.2f, 1f);
 
             // 2. Triangular perky cat ears resting on top of head corners
             float backX = -smoothFlip * 2.8f;
             float alertPin = player.threatAlert * 8f;
-            Vector2 earLOff = hRot * new Vector2(backX - 3.2f, 5.8f);
-            Vector2 earROff = hRot * new Vector2(backX + 3.2f, 5.8f);
+            Vector2 earLOff = hRot * new Vector2(backX - 3.4f, 5.2f);
+            Vector2 earROff = hRot * new Vector2(backX + 3.4f, 5.2f);
             earLTr.position = new Vector3(drawHead.x + earLOff.x, drawHead.y + earLOff.y, -1.1f);
             earRTr.position = new Vector3(drawHead.x + earROff.x, drawHead.y + earROff.y, -1.1f);
 
@@ -204,7 +199,7 @@ namespace RainWorldReplica
             earRTr.rotation = Quaternion.Euler(0f, 0f, headTilt + earBaseAngle - 8f - earBounce * 32f);
 
             // 3. Delicate face: Two diamond/round eyes + tiny nose dot
-            Vector2 eyeLocal = new Vector2(smoothLookDir.x * 3.6f, smoothLookDir.y * 1.8f + 0.4f);
+            Vector2 eyeLocal = new Vector2(smoothLookDir.x * 3.6f, smoothLookDir.y * 1.6f - 0.2f);
             Vector2 eyeRotOff = hRot * eyeLocal;
             Vector2 eyeCenter = drawHead + eyeRotOff;
 
@@ -227,7 +222,7 @@ namespace RainWorldReplica
             // 4. Seamless slender slug body mesh (slender column flowing directly into tail)
             RebuildSlugBodyMesh(drawHead, hipsPos, timeStacker, squish, breath);
 
-            // 5. Limbs (hidden when standing; extended when crawling, climbing, or holding items)
+            // 5. Longer Limbs (7.2f legs, 8.8f arms)
             UpdateIKLimbs(drawHead, hipsPos, upDir, speedNorm, timeStacker);
 
             // 6. Dust
@@ -252,7 +247,6 @@ namespace RainWorldReplica
 
         private void RebuildSlugBodyMesh(Vector2 headPos, Vector2 hipsPos, float timeStacker, float squish, float breath)
         {
-            // Slender, graceful slug silhouette (chest 5.8f -> torso 6.2f -> hips 6.4f)
             const int totalPts = 8;
             Vector2[] pts = bodyPoints;
             float[] rads = bodyRadii;
@@ -261,9 +255,9 @@ namespace RainWorldReplica
             pts[1] = Vector2.Lerp(headPos, hipsPos, 0.70f);
             pts[2] = hipsPos + new Vector2(-smoothFlip * 1.2f, -1.0f);
 
-            rads[0] = (5.8f + breath * 0.3f) * squish;
-            rads[1] = 6.2f * squish;
-            rads[2] = 6.4f * squish;
+            rads[0] = (5.4f + breath * 0.25f) * squish;
+            rads[1] = 6.0f * squish;
+            rads[2] = 6.3f * squish;
 
             for (int i = 0; i < tail.Length; i++)
             {
@@ -309,7 +303,6 @@ namespace RainWorldReplica
             Vector2 footTargetL, footTargetR, handTargetL, handTargetR;
             bool isAnyGrabbed = player.grabbedByLizard || player.grabbedByDLL || player.grabbedByVulture || player.grabbedByPolePlant;
 
-            // In Rain World: Hands are completely tucked into the body when standing/walking upright without holding items
             bool walkingUpright = player.standing && player.bodyMode == BodyModeIndex.Stand &&
                                   player.heldRock == null && player.heldMask == null && !isAnyGrabbed &&
                                   player.animation == AnimationIndex.None;
@@ -327,46 +320,46 @@ namespace RainWorldReplica
 
             if (isAnyGrabbed)
             {
-                float flail = Mathf.Sin(Time.time * 28f) * 6.5f;
-                footTargetL = hipsPos + new Vector2(-smoothFlip * 5f + flail, -6f);
-                footTargetR = hipsPos + new Vector2(-smoothFlip * 3f - flail, -7f);
-                handTargetL = shoulder + new Vector2(smoothFlip * 7f, -3f - flail * 0.8f);
-                handTargetR = shoulder + new Vector2(smoothFlip * 7f, -3f + flail * 0.8f);
+                float flail = Mathf.Sin(Time.time * 28f) * 7.5f;
+                footTargetL = hipsPos + new Vector2(-smoothFlip * 6f + flail, -8f);
+                footTargetR = hipsPos + new Vector2(-smoothFlip * 4f - flail, -9f);
+                handTargetL = shoulder + new Vector2(smoothFlip * 9f, -4f - flail * 0.8f);
+                handTargetR = shoulder + new Vector2(smoothFlip * 9f, -4f + flail * 0.8f);
             }
             else if (player.bodyMode == BodyModeIndex.ClimbingOnBeam)
             {
                 float c1 = Mathf.Sin(cycle);
                 float c2 = Mathf.Sin(cycle + Mathf.PI);
-                footTargetL = hipsPos + new Vector2(-1f, -6f + c1 * 5f);
-                footTargetR = hipsPos + new Vector2(1f, -6f + c2 * 5f);
-                handTargetL = headPos + new Vector2(-1f, 3f + c2 * 7f);
-                handTargetR = headPos + new Vector2(1f, 3f + c1 * 7f);
+                footTargetL = hipsPos + new Vector2(-1f, -8f + c1 * 6.5f);
+                footTargetR = hipsPos + new Vector2(1f, -8f + c2 * 6.5f);
+                handTargetL = headPos + new Vector2(-1.2f, 4.5f + c2 * 8.5f);
+                handTargetR = headPos + new Vector2(1.2f, 4.5f + c1 * 8.5f);
             }
             else if (player.bodyMode == BodyModeIndex.WallClimb)
             {
                 float wallDir = player.Head.contactPoint.x != 0 ? player.Head.contactPoint.x
                               : (player.Hips.contactPoint.x != 0 ? player.Hips.contactPoint.x : -smoothFlip);
-                footTargetL = hipsPos + new Vector2(wallDir * 7f, -4f);
-                footTargetR = hipsPos + new Vector2(wallDir * 6.5f, -7.5f);
-                handTargetL = headPos + new Vector2(wallDir * 11.5f, 5f);
-                handTargetR = headPos + new Vector2(wallDir * 11.0f, -1.5f);
+                footTargetL = hipsPos + new Vector2(wallDir * 8f, -6f);
+                footTargetR = hipsPos + new Vector2(wallDir * 7.5f, -9.5f);
+                handTargetL = headPos + new Vector2(wallDir * 13.5f, 6.5f);
+                handTargetR = headPos + new Vector2(wallDir * 13.0f, -2.0f);
             }
             else if (player.animation == AnimationIndex.Flip || player.animation == AnimationIndex.Roll)
             {
-                footTargetL = hipsPos + upDir * 3f - side * 3f;
-                footTargetR = hipsPos + upDir * 3f + side * 3f;
-                handTargetL = headPos - upDir * 6f - side * 4f;
-                handTargetR = headPos - upDir * 6f + side * 4f;
+                footTargetL = hipsPos + upDir * 3.5f - side * 3.5f;
+                footTargetR = hipsPos + upDir * 3.5f + side * 3.5f;
+                handTargetL = headPos - upDir * 7.5f - side * 4.5f;
+                handTargetR = headPos - upDir * 7.5f + side * 4.5f;
             }
             else if (!player.standing)
             {
-                float stride = Mathf.Sin(cycle) * 5.5f;
-                float liftL = Mathf.Max(0f, Mathf.Cos(cycle)) * 3.0f;
-                float liftR = Mathf.Max(0f, -Mathf.Cos(cycle)) * 3.0f;
-                footTargetL = hipsPos + new Vector2(stride - smoothFlip * 2f, -7.0f + liftL);
-                footTargetR = hipsPos + new Vector2(-stride - smoothFlip * 2f, -7.0f + liftR);
-                handTargetL = headPos + new Vector2(smoothFlip * 8f - stride * 0.85f, -7.5f + liftR * 0.8f);
-                handTargetR = headPos + new Vector2(smoothFlip * 8f + stride * 0.85f, -7.5f + liftL * 0.8f);
+                float stride = Mathf.Sin(cycle) * 7.0f;
+                float liftL = Mathf.Max(0f, Mathf.Cos(cycle)) * 3.8f;
+                float liftR = Mathf.Max(0f, -Mathf.Cos(cycle)) * 3.8f;
+                footTargetL = hipsPos + new Vector2(stride - smoothFlip * 2.5f, -8.5f + liftL);
+                footTargetR = hipsPos + new Vector2(-stride - smoothFlip * 2.5f, -8.5f + liftR);
+                handTargetL = headPos + new Vector2(smoothFlip * 10.5f - stride * 0.9f, -8.5f + liftR * 0.9f);
+                handTargetR = headPos + new Vector2(smoothFlip * 10.5f + stride * 0.9f, -8.5f + liftL * 0.9f);
             }
             else
             {
@@ -376,24 +369,24 @@ namespace RainWorldReplica
                     float phaseDir = smoothFlip >= 0f ? 1f : -1f;
                     float s = Mathf.Sin(cycle * phaseDir);
                     float c = Mathf.Cos(cycle * phaseDir);
-                    float liftL = (c > 0f) ? Mathf.Pow(c, 0.7f) * 4.5f * speedNorm : 0f;
-                    float liftR = (-c > 0f) ? Mathf.Pow(-c, 0.7f) * 4.5f * speedNorm : 0f;
+                    float liftL = (c > 0f) ? Mathf.Pow(c, 0.7f) * 5.5f * speedNorm : 0f;
+                    float liftR = (-c > 0f) ? Mathf.Pow(-c, 0.7f) * 5.5f * speedNorm : 0f;
 
-                    footTargetL = hipsPos + new Vector2(-2.0f + s * 6.0f * speedNorm, -7.0f + liftL);
-                    footTargetR = hipsPos + new Vector2(2.0f - s * 6.0f * speedNorm, -7.0f + liftR);
+                    footTargetL = hipsPos + new Vector2(-2.2f + s * 7.5f * speedNorm, -8.5f + liftL);
+                    footTargetR = hipsPos + new Vector2(2.2f - s * 7.5f * speedNorm, -8.5f + liftR);
 
-                    float idleArmX = smoothFlip * 2.8f;
-                    handTargetL = shoulder + new Vector2(idleArmX - 1.5f, -6.0f);
-                    handTargetR = shoulder + new Vector2(idleArmX + 1.5f, -6.0f);
+                    float idleArmX = smoothFlip * 3.2f;
+                    handTargetL = shoulder + new Vector2(idleArmX - 1.8f, -7.5f);
+                    handTargetR = shoulder + new Vector2(idleArmX + 1.8f, -7.5f);
                 }
                 else
                 {
                     float vy = Mathf.Clamp(player.Hips.vel.y, -8f, 8f);
-                    footTargetL = hipsPos + new Vector2(-smoothFlip * 3.0f, -7.0f - vy * 0.15f);
-                    footTargetR = hipsPos + new Vector2(smoothFlip * 2.0f, -5.0f - vy * 0.15f);
-                    float armLift = (player.Head.vel.y > 0f) ? 7.5f : 3.5f;
-                    handTargetL = shoulder + new Vector2(-smoothFlip * 6f, armLift);
-                    handTargetR = shoulder + new Vector2(smoothFlip * 8.5f, armLift * 0.85f);
+                    footTargetL = hipsPos + new Vector2(-smoothFlip * 3.5f, -8.5f - vy * 0.18f);
+                    footTargetR = hipsPos + new Vector2(smoothFlip * 2.5f, -6.5f - vy * 0.18f);
+                    float armLift = (player.Head.vel.y > 0f) ? 9.5f : 4.5f;
+                    handTargetL = shoulder + new Vector2(-smoothFlip * 7.5f, armLift);
+                    handTargetR = shoulder + new Vector2(smoothFlip * 10.5f, armLift * 0.85f);
                 }
             }
 
@@ -409,10 +402,11 @@ namespace RainWorldReplica
             float farArmZ = smoothFlip >= 0f ? -0.85f : -1.32f;
             float nearArmZ = smoothFlip >= 0f ? -1.32f : -0.85f;
 
-            Apply2BoneIK(legL, hipRootL, footTargetL, 5.5f, 5.5f, 3.2f, kneeBend, farZ);
-            Apply2BoneIK(legR, hipRootR, footTargetR, 5.5f, 5.5f, 3.2f, kneeBend, nearZ);
-            Apply2BoneIK(armL, shRootL, handTargetL, 7.0f, 7.0f, 2.3f, elbowBend, farArmZ);
-            Apply2BoneIK(armR, shRootR, handTargetR, 7.0f, 7.0f, 2.3f, elbowBend, nearArmZ);
+            // Increased bone lengths: 7.2f for legs, 8.8f for arms
+            Apply2BoneIK(legL, hipRootL, footTargetL, 7.2f, 7.2f, 3.0f, kneeBend, farZ);
+            Apply2BoneIK(legR, hipRootR, footTargetR, 7.2f, 7.2f, 3.0f, kneeBend, nearZ);
+            Apply2BoneIK(armL, shRootL, handTargetL, 8.8f, 8.8f, 2.2f, elbowBend, farArmZ);
+            Apply2BoneIK(armR, shRootR, handTargetR, 8.8f, 8.8f, 2.2f, elbowBend, nearArmZ);
         }
 
         private static void Apply2BoneIK(LimbPair limb, Vector2 root, Vector2 target, float len1, float len2, float thickness, float bendSign, float zPos)
@@ -484,14 +478,14 @@ namespace RainWorldReplica
 
         private void CreateBodyPartRenderers()
         {
-            Sprite circleSprite = CreateCircleSprite(48);
+            Sprite headSprite = CreateSlugcatHeadSprite(48);
             Sprite earSprite = CreateEarNubSprite(32);
             Sprite eyeSprite = CreateDiamondEyeSprite(32);
             Sprite glowSprite = CreateRadialGlowSprite(64);
             Sprite pillSprite = CreatePillSprite(32);
             Sprite dotSprite = CreateCircleSprite(16);
 
-            headTr = MakePart("Head", circleSprite, bodyColor, new Vector3(13.5f, 13.5f, 1f), 8, out _);
+            headTr = MakePart("Head", headSprite, bodyColor, new Vector3(14.8f, 12.2f, 1f), 8, out _);
             glowTr = MakePart("NeuronGlow", glowSprite, new Color(0.75f, 0.95f, 1f, 0.28f), new Vector3(88f, 88f, 1f), 14, out glowSR);
 
             earLTr = MakePart("EarL", earSprite, bodyColor, new Vector3(3.8f, 5.8f, 1f), 7, out _);
@@ -540,6 +534,36 @@ namespace RainWorldReplica
             Sprite s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), pivot, tex.width);
             createdSprites.Add(s);
             return s;
+        }
+
+        // Non-spherical organic pear/bean head with chubby cheeks and soft top dome
+        private Sprite CreateSlugcatHeadSprite(int size)
+        {
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (float)y / size; // 0 (chin) to 1 (brow/dome)
+                float cheekSwell = Mathf.Sin(ny * Mathf.PI * 0.82f + 0.18f);
+                float halfW = Mathf.Lerp(0.32f, 0.48f, cheekSwell);
+
+                if (ny > 0.68f)
+                {
+                    float domeT = (ny - 0.68f) / 0.32f;
+                    halfW *= Mathf.Sqrt(Mathf.Max(0f, 1f - domeT * domeT));
+                }
+                else if (ny < 0.20f)
+                {
+                    float chinT = (0.20f - ny) / 0.20f;
+                    halfW *= Mathf.Sqrt(Mathf.Max(0f, 1f - chinT * chinT * 0.55f));
+                }
+
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = Mathf.Abs((float)x / size - 0.5f);
+                    tex.SetPixel(x, y, nx <= halfW ? Color.white : Color.clear);
+                }
+            }
+            return RegisterSprite(tex, new Vector2(0.5f, 0.45f));
         }
 
         private Sprite CreateCircleSprite(int size)

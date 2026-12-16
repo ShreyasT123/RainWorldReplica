@@ -268,7 +268,7 @@ namespace RainWorldReplica
         public virtual float BiteDamageChance => 1f / 3f;
         public virtual float TongueRange => 0f;
 
-        public float LimbReach => 33.0f;
+        public float LimbReach => 29.7f;
         public float GrabEscapeProgress => holdingPlayer ? Mathf.Clamp01(grabHoldTimer / (species == LizardSpecies.Red ? 140f : 65f)) : 0f;
 
         protected const float NormalSegmentDist = 20.0f;
@@ -873,8 +873,8 @@ namespace RainWorldReplica
             }
 
             float speedT = Mathf.InverseLerp(0.3f, 6.5f, bodySpeed);
-            float reachAheadFar = Mathf.Lerp(9.5f, 22.0f, speedT);
-            float reachAheadNear = Mathf.Lerp(4.5f, 11.0f, speedT);
+            float reachAheadFar = Mathf.Lerp(8.5f, 19.8f, speedT);
+            float reachAheadNear = Mathf.Lerp(4.0f, 10.0f, speedT);
             float limbStepSpeed = Mathf.Max(3.2f, bodySpeed * 1.55f);
             bool isGreen = species == LizardSpecies.Green;
 
@@ -919,7 +919,7 @@ namespace RainWorldReplica
                         : (root.x - limb.gripPos.x) * moveX;
 
                     float trailDist = isGreen ? limb.reachLength * 0.94f : limb.reachLength * 0.86f;
-                    float trailAxis = isGreen ? 9.5f : 7.2f;
+                    float trailAxis = isGreen ? 8.5f : 6.5f;
 
                     bool trailing = dist > trailDist || (moving && passedBehind > trailAxis);
                     bool longestGripper = allGripping && moving && limb.gripTime == maxGripTime && limb.gripTime >= (isGreen ? 9 : 4);

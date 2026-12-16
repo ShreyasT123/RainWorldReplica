@@ -23,7 +23,6 @@ namespace RainWorldReplica
         public int stunTimer;
         public int gripTimer;
 
-        // Dynamic Stretchability & Per-Leg Randomness
         public float baseSegLen;
         public float currentSegLen;
         public float maxStretchFactor;
@@ -51,7 +50,7 @@ namespace RainWorldReplica
             this.baseSegLen = segLen;
             this.currentSegLen = segLen;
             this.maxStretchFactor = Random.Range(2.20f, 2.85f);
-            this.thicknessScale = Random.Range(0.60f, 0.88f); // Slightly thinner, varied legs
+            this.thicknessScale = Random.Range(0.60f, 0.88f);
             this.waveSpeed = Random.Range(0.85f, 1.48f);
             this.wavePhase = Random.Range(0f, Mathf.PI * 2f);
             this.waveAmp = Random.Range(0.26f, 0.56f);
@@ -114,9 +113,13 @@ namespace RainWorldReplica
         };
 
         public RWRoom room;
+        public float sizeScale = 1.0f;
+        public int coreCount;
+
         public BodyChunk[] cores;
         public BodyChunkConnection[] coreConns;
         public DLLTentacle[] tentacles;
+        private Vector2[] initialCoreOffsets;
 
         public DLLAIState aiState = DLLAIState.Roam;
         public Vector2 targetPos;
@@ -137,7 +140,6 @@ namespace RainWorldReplica
         private int digestCooldown;
         private int simTickCount;
 
-        // Aggressive pathfinding & exploration state
         private Vector2 nextWaypoint;
         private Vector2 smoothWaypoint;
         private int pathRecalcTimer;
@@ -156,16 +158,37 @@ namespace RainWorldReplica
 
         public BodyChunk MainCore => cores[0];
 
-        public DaddyLongLegs(RWRoom room, Vector2 spawnPos)
+        public DaddyLongLegs(RWRoom room, Vector2 spawnPos, float size = 1.0f)
         {
             this.room = room;
+            this.sizeScale = Mathf.Clamp(size, 0.45f, 2.2f);
 
-            cores = new BodyChunk[5];
-            cores[0] = new BodyChunk(spawnPos, 21.0f, 2.8f);
-            cores[1] = new BodyChunk(spawnPos + new Vector2(-19f + Random.Range(-3f, 3f), 12f + Random.Range(-3f, 3f)), Random.Range(16.5f, 19.5f), 1.8f);
-            cores[2] = new BodyChunk(spawnPos + new Vector2(17f + Random.Range(-3f, 3f), 18f + Random.Range(-3f, 3f)), Random.Range(13.5f, 16.5f), 1.7f);
-            cores[3] = new BodyChunk(spawnPos + new Vector2(16f + Random.Range(-3f, 3f), -15f + Random.Range(-3f, 3f)), Random.Range(17.0f, 20.0f), 1.9f);
-            cores[4] = new BodyChunk(spawnPos + new Vector2(-12f + Random.Range(-3f, 3f), -18f + Random.Range(-3f, 3f)), Random.Range(14.0f, 17.0f), 1.7f);
+            // Torso node count scales with size, with minimum 3 and maximum 8 across all cases
+            int minNodes = Mathf.Clamp(Mathf.RoundToInt(3 * Mathf.Min(1.0f, sizeScale)), 3, 5);
+            int maxNodes = Mathf.Clamp(Mathf.RoundToInt(8 * Mathf.Min(1.4f, Mathf.Max(0.8f, sizeScale))), 4, 8);
+            if (maxNodes < minNodes) maxNodes = minNodes;
+            this.coreCount = Mathf.Clamp(Random.Range(minNodes, maxNodes + 1), 3, 8);
+
+            cores = new BodyChunk[coreCount];
+            initialCoreOffsets = new Vector2[coreCount];
+
+            // Nucleus: large dominant core chunk
+            float nucleusRad = Random.Range(22f, 28f) * sizeScale;
+            cores[0] = new BodyChunk(spawnPos, nucleusRad, (3.0f + coreCount * 0.2f) * sizeScale);
+            initialCoreOffsets[0] = Vector2.zero;
+
+            // Satellites: dramatic size variation from tiny nodules (8-12) to medium-large lobes (15-22)
+            for (int i = 1; i < coreCount; i++)
+            {
+                float ang = ((float)(i - 1) / (coreCount - 1)) * Mathf.PI * 2f + Random.Range(-0.35f, 0.35f);
+                float dist = Random.Range(16f, 25f) * sizeScale;
+                Vector2 off = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * dist;
+                initialCoreOffsets[i] = off;
+
+                float r = (i % 2 == 0 ? Random.Range(8.5f, 12.5f) : Random.Range(15.5f, 22.5f)) * sizeScale;
+                float mass = Mathf.Lerp(1.1f, 2.2f, r / (22.5f * sizeScale)) * sizeScale;
+                cores[i] = new BodyChunk(spawnPos + off, r, mass);
+            }
 
             for (int i = 0; i < cores.Length; i++)
             {
@@ -173,29 +196,41 @@ namespace RainWorldReplica
                 cores[i].terrainFriction = 0.95f;
             }
 
-            coreConns = new[]
+            // Dynamic connection lattice linking nucleus to all satellites and encircling the perimeter
+            List<BodyChunkConnection> connsList = new List<BodyChunkConnection>();
+            for (int i = 1; i < coreCount; i++)
             {
-                new BodyChunkConnection(cores[0], cores[1], Random.Range(17.5f, 21.5f), ConnectionType.PullAndPush, 0.78f, 0.5f),
-                new BodyChunkConnection(cores[0], cores[2], Random.Range(18.5f, 22.5f), ConnectionType.PullAndPush, 0.78f, 0.5f),
-                new BodyChunkConnection(cores[0], cores[3], Random.Range(17.5f, 21.5f), ConnectionType.PullAndPush, 0.78f, 0.5f),
-                new BodyChunkConnection(cores[0], cores[4], Random.Range(17.0f, 20.5f), ConnectionType.PullAndPush, 0.78f, 0.5f),
-                new BodyChunkConnection(cores[1], cores[2], 28.0f, ConnectionType.PullAndPush, 0.45f, 0.5f),
-                new BodyChunkConnection(cores[2], cores[3], 31.0f, ConnectionType.PullAndPush, 0.45f, 0.5f),
-                new BodyChunkConnection(cores[3], cores[4], 26.0f, ConnectionType.PullAndPush, 0.45f, 0.5f),
-                new BodyChunkConnection(cores[4], cores[1], 27.0f, ConnectionType.PullAndPush, 0.45f, 0.5f),
-                new BodyChunkConnection(cores[1], cores[3], 35.0f, ConnectionType.Push, 0.42f, 0.5f),
-                new BodyChunkConnection(cores[2], cores[4], 33.0f, ConnectionType.Push, 0.42f, 0.5f)
-            };
+                float restD = Vector2.Distance(cores[0].pos, cores[i].pos);
+                connsList.Add(new BodyChunkConnection(cores[0], cores[i], restD, ConnectionType.PullAndPush, 0.78f, 0.5f));
+            }
+            for (int i = 1; i < coreCount; i++)
+            {
+                int next = i == coreCount - 1 ? 1 : i + 1;
+                float restD = Vector2.Distance(cores[i].pos, cores[next].pos);
+                connsList.Add(new BodyChunkConnection(cores[i], cores[next], restD, ConnectionType.PullAndPush, 0.48f, 0.5f));
+            }
+            if (coreCount >= 5)
+            {
+                for (int i = 1; i <= coreCount / 2; i++)
+                {
+                    int opp = (i + (coreCount - 1) / 2);
+                    if (opp < coreCount)
+                    {
+                        float restD = Vector2.Distance(cores[i].pos, cores[opp].pos);
+                        connsList.Add(new BodyChunkConnection(cores[i], cores[opp], restD, ConnectionType.Push, 0.42f, 0.5f));
+                    }
+                }
+            }
+            coreConns = connsList.ToArray();
 
-            // Distinct randomized lengths, node counts, angles, and stretchability per tentacle
+            // Tentacles distributed across the core nodes
             tentacles = new DLLTentacle[10];
-            int[] attachCores = { 1, 1, 2, 2, 3, 3, 4, 4, 0, 0 };
             for (int i = 0; i < 10; i++)
             {
                 float ang = (i / 10f) * Mathf.PI * 2f + Random.Range(-0.42f, 0.42f);
-                int cIdx = attachCores[i];
-                float randomSegLen = Random.Range(9.5f, 18.0f);
-                int nodeCount = Random.Range(11, 19);
+                int cIdx = coreCount == 1 ? 0 : (i % (coreCount - 1) + 1);
+                float randomSegLen = Random.Range(9.5f, 18.0f) * sizeScale;
+                int nodeCount = Random.Range(12, 19);
                 tentacles[i] = new DLLTentacle(i, cIdx, ang, randomSegLen, nodeCount, cores[cIdx].pos);
             }
 
@@ -217,11 +252,8 @@ namespace RainWorldReplica
 
         public void Reset(Vector2 spawnPos)
         {
-            cores[0].Reset(spawnPos);
-            cores[1].Reset(spawnPos + new Vector2(-19f, 12f));
-            cores[2].Reset(spawnPos + new Vector2(17f, 18f));
-            cores[3].Reset(spawnPos + new Vector2(16f, -15f));
-            cores[4].Reset(spawnPos + new Vector2(-12f, -18f));
+            for (int i = 0; i < cores.Length; i++)
+                cores[i].Reset(spawnPos + initialCoreOffsets[i]);
 
             for (int i = 0; i < tentacles.Length; i++)
                 tentacles[i].Reset(cores[tentacles[i].coreIndex].pos);
@@ -259,7 +291,7 @@ namespace RainWorldReplica
 
             targetPos = soundPos;
             investigateTimer = Mathf.Max(investigateTimer, Mathf.RoundToInt(480 * loudness));
-            aiState = dist < 260f ? DLLAIState.Hunt : DLLAIState.Investigate;
+            aiState = dist < 280f ? DLLAIState.Hunt : DLLAIState.Investigate;
             alertFlare = 1.0f;
             pathRecalcTimer = 0;
 
@@ -373,7 +405,6 @@ namespace RainWorldReplica
             if (investigateTimer > 0) investigateTimer--;
             if (pathRecalcTimer > 0) pathRecalcTimer--;
 
-            // Mark current exploration sector as visited
             Vector2Int ct = room.WorldToTile(MainCore.pos);
             int sx = Mathf.Clamp(ct.x / SectorSizeTiles, 0, sectorW - 1);
             int sy = Mathf.Clamp(ct.y / SectorSizeTiles, 0, sectorH - 1);
@@ -391,9 +422,7 @@ namespace RainWorldReplica
             if (player.noiseTrigger)
                 HearSound(player.noisePos, player.noiseStrength);
 
-            // Proactive aggressive prey & vibration sensing
             SenseNearbyPrey(player, lizards, vulture);
-
             UpdateAIState(player);
 
             if (pathRecalcTimer <= 0)
@@ -596,7 +625,6 @@ namespace RainWorldReplica
             }
         }
 
-        // Actively explores least-recently-visited reachable sectors across the room
         private Vector2 PickExplorationWaypoint()
         {
             int waterTileY = room.hasWater ? Mathf.CeilToInt(room.waterLevel / RWRoom.TileSize) + 2 : 3;
@@ -650,7 +678,6 @@ namespace RainWorldReplica
                         targetPos = roamGoal;
                     }
                     pathRecalcTimer = 0;
-                    // Surge loose from snag
                     MainCore.vel += (smoothWaypoint - MainCore.pos).normalized * 4.5f + Vector2.up * 2.5f;
                 }
             }
@@ -714,7 +741,6 @@ namespace RainWorldReplica
                     tent.mode = TentacleMode.Search;
                 }
 
-                // High elastic stretchability: stretches deeply to lunge/grab or bridge wide gaps, contracts tightly to reel prey
                 float targetStretch = 1.15f;
                 if (tent.mode == TentacleMode.ReachPrey) targetStretch = tent.maxStretchFactor;
                 else if (tent.mode == TentacleMode.PullPrey) targetStretch = 0.58f;
@@ -733,7 +759,6 @@ namespace RainWorldReplica
 
                     if (tent.stunTimer == 0)
                     {
-                        // Asynchronous per-leg & per-node organic wave + slight jitter
                         float curl = Mathf.Sin(cyclePhase * tent.waveSpeed + tent.wavePhase - n * 0.48f) * tent.waveAmp;
                         float secondary = Mathf.Cos(cyclePhase * 1.9f + t * 2.3f + n * 1.15f) * 0.14f;
                         Vector2 perp = new Vector2(-tent.idealDir.y, tent.idealDir.x);
@@ -932,7 +957,6 @@ namespace RainWorldReplica
             if (start == goal || room.HasLineOfSight(startWorld, goalWorld))
                 return goalWorld;
 
-            // If goal is inside a solid wall, snap to nearest open neighbor
             if (room.IsSolidLike(goal.x, goal.y))
             {
                 for (int i = 0; i < BfsDirs.Length; i++)
@@ -975,7 +999,6 @@ namespace RainWorldReplica
                     Vector2Int nb = cur + BfsDirs[i];
                     if (!room.InBounds(nb.x, nb.y) || room.IsSolidLike(nb.x, nb.y)) continue;
 
-                    // Prefer tiles near walls/poles where tentacles anchor well
                     bool hasAnchorNearby = room.IsSolidLike(nb.x - 1, nb.y) || room.IsSolidLike(nb.x + 1, nb.y) ||
                                            room.IsSolidLike(nb.x, nb.y - 1) || room.IsSolidLike(nb.x, nb.y + 1) ||
                                            room.GetTile(nb.x, nb.y).verticalPole || room.GetTile(nb.x, nb.y).horizontalPole;
@@ -1000,7 +1023,6 @@ namespace RainWorldReplica
             if (bfsVisited[start.x, start.y] == bfsSearchId)
             {
                 Vector2Int stepTile = bfsNext[start.x, start.y];
-                // Look one step further ahead for smoother cornering
                 if (bfsVisited[stepTile.x, stepTile.y] == bfsSearchId)
                     stepTile = bfsNext[stepTile.x, stepTile.y];
                 return room.TileToWorldCenter(stepTile.x, stepTile.y);

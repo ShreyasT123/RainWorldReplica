@@ -47,16 +47,18 @@ namespace RainWorldReplica
         private const int SpinePointCount = TorsoBoneCount + TailCount;
         private static readonly float[] TailLengthWeights = { 12.0f, 11.5f, 11.0f, 10.5f, 10.0f, 9.5f, 9.0f, 8.5f, 8.0f, 7.5f };
 
-        // Attachment counts
+        // Cyan Lizard cosmetics: torso jump rings and 360-degree interlocking leaf tail scales
         private const int CyanRingCount = 4;
-        private const int CyanLeafScaleRows = 3;
-        private const int CyanLeafScalesPerRow = 8;
-        private const int CyanLeafScaleCount = CyanLeafScaleRows * CyanLeafScalesPerRow;
+        private const int CyanLeafScaleColumns = 6;
+        private const int CyanLeafScalesPerCol = 6;
+        private const int CyanLeafScaleCount = CyanLeafScaleColumns * CyanLeafScalesPerCol;
         private const int AntennaCount = 2;
 
-        // 1.3x longer limbs
-        private const float UpperLegLength = 14.3f * VisualScale;
-        private const float LowerLegLength = 13.8f * VisualScale;
+        // 90% limb bone lengths
+        private const float UpperLegLength = 12.87f * VisualScale;
+        private const float LowerLegLength = 12.42f * VisualScale;
+        private const float FootLength = 14.5f * VisualScale;
+        private const float FootHeight = 11.5f * VisualScale;
         private const float TexelsPerUnit = 8.0f;
 
         private static readonly Color BodyDark = new Color(0.005f, 0.005f, 0.005f, 1f);
@@ -359,7 +361,7 @@ namespace RainWorldReplica
             lizard.GetActiveVisualState(cfg.primaryColor, out activeCol, out bodyAlpha);
             if (lizard.armorFlashTimer > 0) glowFront = FullFront;
 
-            Color lit = Color.Lerp(activeCol, Color.white, Mathf.Clamp01(glowBeat * 0.12f));
+            Color lit = cfg.primaryColor;
 
             Vector2 bodyVis, hipsVis;
             StretchChain(drawHead, drawBody, drawHips, out bodyVis, out hipsVis);
@@ -373,7 +375,7 @@ namespace RainWorldReplica
             DrawTongue(activeCol, bodyAlpha);
 
             if (cfg.headAttachment == HeadAttachmentType.Antennae)
-                DrawAntennae(drawHead, headAng, lit, Mathf.Lerp(jawLast, jawNow, timeStacker), bodyAlpha);
+                DrawAntennae(drawHead, headAng, Mathf.Lerp(jawLast, jawNow, timeStacker), bodyAlpha);
 
             if (cfg.dorsalAttachment == DorsalAttachmentType.JumpRings)
                 DrawCyanJumpRings(activeCol, bodyAlpha);
@@ -590,7 +592,7 @@ namespace RainWorldReplica
             haloSR.color = Alpha(lit, (cfg.syncHeadFlashWithCharge ? 0.14f : 0.24f) * progress * (1f + 0.5f * glowBeat) * bodyAlpha);
         }
 
-        private void DrawAntennae(Vector2 neck, float headAng, Color lit, float jawOpen, float bodyAlpha)
+        private void DrawAntennae(Vector2 neck, float headAng, float jawOpen, float bodyAlpha)
         {
             float sign = lizard.flipDirection >= 0 ? 1f : -1f;
             float open = Mathf.Clamp(jawOpen - 0.05f, 0f, 1.5f) * 38f;
@@ -615,8 +617,7 @@ namespace RainWorldReplica
                 float lenScale = alphaMult * (a == 0 ? 1.0f : 0.85f);
                 Place(antennaTrs[a], baseRoot + offset, -0.95f, ang - 90f, new Vector3(sign, lenScale, 1f));
 
-                float pulse = alert > 0.5f ? (1.0f + 0.35f * Mathf.Sin(breathPhase * 12f + a)) : 0.85f;
-                antennaSRs[a].color = Alpha(ScaleLuminance(lit, pulse), bodyAlpha);
+                antennaSRs[a].color = Alpha(cfg.primaryColor, bodyAlpha);
             }
         }
 
@@ -712,39 +713,46 @@ namespace RainWorldReplica
             float baseRoll = lizard.flipDirection >= 0 ? 0f : Mathf.PI;
             float relRoll = lizard.rollAngle - baseRoll;
 
-            float tailStart = VisTorsoLength + VisTailLength * 0.16f;
-            float tailEnd = VisTorsoLength + VisTailLength * 0.95f;
+            float tailStart = VisTorsoLength + VisTailLength * 0.22f;
+            float tailEnd = VisTorsoLength + VisTailLength * 0.98f;
 
             for (int i = 0; i < CyanLeafScaleCount; i++)
             {
-                int row = i % CyanLeafScaleRows;
-                int colIdx = i / CyanLeafScaleRows;
-                float stagger = (row == 1) ? 0.33f : ((row == 2) ? 0.66f : 0f);
-                float tipFrac = Mathf.Clamp01((colIdx + stagger * 0.5f) / (CyanLeafScalesPerRow - 0.5f));
+                int ring = i / CyanLeafScaleColumns;
+                int col = i % CyanLeafScaleColumns;
+
+                float tipFrac = Mathf.Clamp01((float)ring / (CyanLeafScalesPerCol - 1));
                 float d = Mathf.Lerp(tailStart, tailEnd, tipFrac);
 
                 Vector2 pos, tan;
                 float rad;
                 SampleSpine(d, out pos, out tan, out rad);
 
-                Vector2 dorsal = Dorsal(tan);
-                float rowDeg = (row == 0 ? 15f : (row == 1 ? -25f : 55f));
-                float angleRad = rowDeg * Mathf.Deg2Rad + relRoll;
-                float lateral = Mathf.Cos(angleRad) * (rad * 0.48f);
+                Vector2 perp = Perp(tan);
+
+                float colStepDeg = 360f / CyanLeafScaleColumns;
+                float ringStagger = (ring % 2 == 0) ? 0f : (colStepDeg * 0.5f);
+                float angleDeg = col * colStepDeg + ringStagger;
+                float angleRad = (angleDeg * Mathf.Deg2Rad) + relRoll;
+
+                float lateral = Mathf.Cos(angleRad);
                 float depth = Mathf.Sin(angleRad) * rad;
+                Vector2 outwardDir2D = (perp * lateral).normalized;
+                Vector2 scaleRoot = pos + perp * (lateral * rad * 0.95f);
 
-                Vector2 scalePos = pos + dorsal * lateral;
-                Vector2 dir = (tan * 0.88f + dorsal * (row == 1 ? -0.25f : 0.25f)).normalized;
+                Vector2 dir = (tan * 0.82f + outwardDir2D * 0.45f).normalized;
 
-                float baseLuma = Mathf.Lerp(0.14f, 1.05f, Mathf.Pow(tipFrac, 1.45f));
-                float fluct = Mathf.Sin(breathPhase * 2.8f - tipFrac * 5.2f + i * 1.1f) * (0.10f + 0.10f * tipFrac);
-                float luma = Mathf.Clamp(baseLuma + fluct + (charge * 0.42f + leapBoost) * (0.4f + 0.6f * tipFrac), 0.06f, 1.45f);
+                float baseLuma = Mathf.Lerp(0.18f, 1.15f, Mathf.Pow(tipFrac, 1.35f));
+                float fluct = Mathf.Sin(breathPhase * 3.2f - tipFrac * 6.0f + i * 1.3f) * (0.12f + 0.15f * tipFrac);
+                float luma = Mathf.Clamp(baseLuma + fluct + (charge * 0.45f + leapBoost) * (0.4f + 0.6f * tipFrac), 0.08f, 1.55f);
 
-                float scaleSize = Mathf.Lerp(0.75f, 1.18f, Mathf.Sin(tipFrac * Mathf.PI * 0.82f + 0.25f)) * (1f + charge * 0.15f);
-                float z = depth >= 0f ? -0.835f : -0.808f;
-                cyanLeafSRs[i].sortingOrder = depth >= 0f ? 4 : 1;
+                float size = Mathf.Lerp(0.85f, 1.45f, Mathf.Sin(tipFrac * Mathf.PI * 0.75f + 0.25f))
+                    * (1f + charge * 0.20f) * 0.6f;
+                bool isNearSide = depth >= 0f;
+                float z = isNearSide ? (-0.835f - depth * 0.001f) : (-0.805f - depth * 0.001f);
+                cyanLeafSRs[i].sortingOrder = isNearSide ? 5 : 1;
                 cyanLeafSRs[i].color = Alpha(ScaleLuminance(activeCol, luma), bodyAlpha);
-                Place(cyanLeafTrs[i], scalePos, z, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f, new Vector3(scaleSize, scaleSize, 1f));
+                Place(cyanLeafTrs[i], scaleRoot, z, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f, new Vector3(size, size, 1f));
             }
         }
 
@@ -966,16 +974,17 @@ namespace RainWorldReplica
             float pawScale = VisualScale * 1.45f;
             Vector2 pawWorldPivot = new Vector2(-1.4f * pawScale, 0.0f);
             Sprite pawSprite = BakeSpriteWithWorldBounds(
-                -3.4f * pawScale, 7.8f * pawScale,
-                -3.4f * pawScale, 4.4f * pawScale,
+                -3.8f * pawScale, 8.2f * pawScale,
+                -3.8f * pawScale, 4.8f * pawScale,
                 TexelsPerUnit, pawWorldPivot,
                 (x, y) =>
                 {
                     Vector2 p = new Vector2(x, y) / pawScale;
-                    float dPalm = SdTaperedCapsule(p, new Vector2(-1.6f, 0.0f), new Vector2(0.8f, 0.0f), 1.15f, 0.90f);
-                    float dThumb = SdTaperedCapsule(p, new Vector2(-0.1f, 0.65f), new Vector2(2.9f, 3.60f), 0.48f, 0.22f);
-                    float dFinger1 = SdTaperedCapsule(p, new Vector2(0.8f, 0.25f), new Vector2(6.8f, 0.75f), 0.52f, 0.24f);
-                    float dFinger2 = SdTaperedCapsule(p, new Vector2(0.7f, -0.55f), new Vector2(6.2f, -2.45f), 0.50f, 0.22f);
+                    float dPalm = SdTaperedCapsule(p, new Vector2(-1.8f, 0.0f), new Vector2(1.0f, 0.0f), 1.45f, 1.15f);
+                    // Chunky, thick reptilian digits (doubled thickness, clean separation)
+                    float dThumb = SdTaperedCapsule(p, new Vector2(-0.1f, 0.70f), new Vector2(2.8f, 3.50f), 0.85f, 0.46f);
+                    float dFinger1 = SdTaperedCapsule(p, new Vector2(0.8f, 0.30f), new Vector2(6.6f, 0.80f), 0.92f, 0.48f);
+                    float dFinger2 = SdTaperedCapsule(p, new Vector2(0.7f, -0.60f), new Vector2(6.0f, -2.40f), 0.88f, 0.46f);
                     float dDigits = Mathf.Min(dThumb, Mathf.Min(dFinger1, dFinger2));
                     return Mathf.Min(dPalm, dDigits) * pawScale;
                 },
@@ -1002,17 +1011,8 @@ namespace RainWorldReplica
             // Yellow Antennae
             if (cfg.headAttachment == HeadAttachmentType.Antennae)
             {
-                float antLen = 13.0f * VisualScale;
-                Sprite antSprite = BakeSpriteWithWorldBounds(
-                    -2.5f * VisualScale, 4.5f * VisualScale,
-                    -1.0f * VisualScale, antLen + 1.5f * VisualScale,
-                    TexelsPerUnit, Vector2.zero,
-                    (x, y) => SdCurvedTeardrop(x, y, antLen, 2.2f * VisualScale, 2.4f * VisualScale),
-                    (wx, wy, d) =>
-                    {
-                        float t = Mathf.Clamp01(wy / antLen);
-                        return t < 0.25f ? cfg.bodyDarkColor : Color.white;
-                    });
+                float antLen = 13.0f * 4f * VisualScale;
+                Sprite antSprite = CreateIsoscelesTriangleSprite(antLen, 2.2f * VisualScale);
                 for (int a = 0; a < AntennaCount; a++)
                     antennaTrs[a] = MakePart("YellowAntenna_" + a, antSprite, cfg.primaryColor, 15, out antennaSRs[a]);
             }
@@ -1047,14 +1047,19 @@ namespace RainWorldReplica
             // Tail attachments
             if (cfg.tailAttachment == TailAttachmentType.SymmetricLeafScales)
             {
-                float leafLen = 6.2f * VisualScale;
-                float leafWid = 3.2f * VisualScale;
+                float leafLen = 14.5f * VisualScale;
+                float leafWid = 8.2f * VisualScale;
                 Sprite cyanLeafSprite = BakeSpriteWithWorldBounds(
-                    -leafWid * 0.6f - 1f, leafWid * 0.6f + 1f,
-                    -1f, leafLen + 1f,
-                    TexelsPerUnit, new Vector2(0f, leafLen * 0.35f),
+                    -leafWid * 0.65f - 1.5f, leafWid * 0.65f + 1.5f,
+                    -1.2f, leafLen + 1.5f,
+                    TexelsPerUnit, Vector2.zero,
                     (x, y) => SdSymmetricLeaf(x, y, leafLen, leafWid),
-                    (_, __, ___) => Color.white);
+                    (_, __, d) =>
+                    {
+                        float edge = Mathf.Clamp01(-d / (0.9f * VisualScale));
+                        float rim = Mathf.Lerp(0.68f, 1.0f, edge);
+                        return new Color(rim, rim, rim, 1f);
+                    });
                 for (int i = 0; i < CyanLeafScaleCount; i++)
                     cyanLeafTrs[i] = MakePart("CyanLeafScale_" + i, cyanLeafSprite, cfg.primaryColor, 4, out cyanLeafSRs[i]);
             }
@@ -1212,14 +1217,59 @@ namespace RainWorldReplica
                 });
         }
 
+        private Sprite CreateIsoscelesTriangleSprite(float length, float width)
+        {
+            float halfWidth = width * 0.5f;
+            return BakeSpriteWithWorldBounds(
+                -halfWidth - 1f, halfWidth + 1f,
+                -1f, length + 1f,
+                TexelsPerUnit, Vector2.zero,
+                (x, y) => SdIsoscelesTriangle(new Vector2(x, y), length, width),
+                (_, __, ___) => Color.white);
+        }
+
+        private static float SdIsoscelesTriangle(Vector2 p, float length, float width)
+        {
+            Vector2 leftBase = new Vector2(-width * 0.5f, 0f);
+            Vector2 rightBase = new Vector2(width * 0.5f, 0f);
+            Vector2 tip = new Vector2(0f, length);
+            float distance = Mathf.Min(
+                DistanceToSegment(p, leftBase, rightBase),
+                Mathf.Min(DistanceToSegment(p, rightBase, tip), DistanceToSegment(p, tip, leftBase)));
+
+            float halfWidthAtY = width * 0.5f * (1f - Mathf.Clamp01(p.y / length));
+            bool inside = p.y >= 0f && p.y <= length && Mathf.Abs(p.x) <= halfWidthAtY;
+            return inside ? -distance : distance;
+        }
+
+        private static float DistanceToSegment(Vector2 point, Vector2 start, Vector2 end)
+        {
+            Vector2 segment = end - start;
+            float t = Mathf.Clamp01(Vector2.Dot(point - start, segment) / segment.sqrMagnitude);
+            return Vector2.Distance(point, start + segment * t);
+        }
+
         private static float SdSymmetricLeaf(float x, float y, float length, float width)
         {
+            if (y < 0f) return new Vector2(x, -y).magnitude;
+            if (y > length) return new Vector2(x, y - length).magnitude;
+
             float v = Mathf.Clamp01(y / length);
             float rMax = width * 0.5f;
-            float halfW = rMax * Mathf.Pow(Mathf.Sin(v * Mathf.PI), 0.78f);
-            float dx = Mathf.Abs(x) - halfW;
-            float dy = y < 0f ? -y : (y > length ? y - length : 0f);
-            return Mathf.Min(Mathf.Max(dx, dy), 0f) + new Vector2(Mathf.Max(dx, 0f), Mathf.Max(dy, 0f)).magnitude;
+
+            float halfW;
+            if (v < 0.38f)
+            {
+                float u = v / 0.38f;
+                halfW = rMax * Mathf.Lerp(0.22f, 1.0f, Mathf.Sqrt(u));
+            }
+            else
+            {
+                float u = (v - 0.38f) / 0.62f;
+                halfW = rMax * Mathf.Pow(Mathf.Max(0f, 1f - u), 1.25f);
+            }
+
+            return Mathf.Abs(x) - halfW;
         }
 
         private Sprite CreateTeardropSprite(float length, float width, float curve, bool shadedRoot)

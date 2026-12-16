@@ -15,7 +15,7 @@ namespace RainWorldReplica
 
         public VultureMaskItem(Vector2 pos)
         {
-            chunk = new BodyChunk(pos, 7.0f, 0.25f);
+            chunk = new BodyChunk(pos, 21.0f, 0.5f);
             chunk.terrainFriction = 0.72f;
         }
     }
@@ -45,7 +45,7 @@ namespace RainWorldReplica
         public int stateTimer;
         public int smokeCooldown;
 
-        // Periodic (every ~15s = 600 ticks) & crawl-transition smoke control
+        // Periodic (~15s = 600 ticks) & crawl-transition smoke control
         private bool prevWalkingMode;
         private int periodicSmokeTimer;
         private int smokeBurstTicksLeft;
@@ -70,7 +70,7 @@ namespace RainWorldReplica
         private Lizard activeTargetLiz;
         private int stuckTimer;
         private Vector2 lastStuckPos;
-        private float skyHeight => room.height * RWRoom.TileSize + 85f;
+        private float skyHeight => room.height * RWRoom.TileSize + 120f;
 
         public bool holdingPlayer => grabbedChunk != null && cachedPlayer != null && (grabbedChunk == cachedPlayer.Head || grabbedChunk == cachedPlayer.Hips);
         private SlugcatPlayer cachedPlayer;
@@ -78,23 +78,24 @@ namespace RainWorldReplica
         public Vulture(RWRoom room, Vector2 skySpawn)
         {
             this.room = room;
-            Body = new BodyChunk(skySpawn, 29.0f, 4.5f);
-            Head = new BodyChunk(skySpawn + new Vector2(22f, -24f), 12.0f, 1.2f);
-            neckConn = new BodyChunkConnection(Body, Head, 64.0f, ConnectionType.PullAndPush, 0.85f, 0.35f);
+            // 3x larger physical chunks
+            Body = new BodyChunk(skySpawn, 87.0f, 13.5f);
+            Head = new BodyChunk(skySpawn + new Vector2(66f, -72f), 36.0f, 3.6f);
+            neckConn = new BodyChunkConnection(Body, Head, 192.0f, ConnectionType.PullAndPush, 0.85f, 0.35f);
             Body.airFriction = 0.94f;
             Head.airFriction = 0.94f;
-            lookTarget = Head.pos + Vector2.down * 60f;
+            lookTarget = Head.pos + Vector2.down * 180f;
             lastStuckPos = skySpawn;
-            wingCrawlTarget[0] = skySpawn + new Vector2(-24f, -20f);
-            wingCrawlTarget[1] = skySpawn + new Vector2(24f, -20f);
+            wingCrawlTarget[0] = skySpawn + new Vector2(-72f, -60f);
+            wingCrawlTarget[1] = skySpawn + new Vector2(72f, -60f);
         }
 
         public void Reset(Vector2 skySpawn)
         {
             Body.Reset(skySpawn);
-            Body.rad = 29.0f;
-            Head.Reset(skySpawn + new Vector2(22f, -24f));
-            neckConn.distance = 64.0f;
+            Body.rad = 87.0f;
+            Head.Reset(skySpawn + new Vector2(66f, -72f));
+            neckConn.distance = 192.0f;
             aiState = VultureAIState.SkyPatrol;
             hasMask = true;
             maskHits = 0;
@@ -113,8 +114,8 @@ namespace RainWorldReplica
             smokeBurstTicksLeft = 0;
             tightSpaceAmount = 0f;
             wingGripping[0] = wingGripping[1] = false;
-            wingCrawlTarget[0] = skySpawn + new Vector2(-24f, -20f);
-            wingCrawlTarget[1] = skySpawn + new Vector2(24f, -20f);
+            wingCrawlTarget[0] = skySpawn + new Vector2(-72f, -60f);
+            wingCrawlTarget[1] = skySpawn + new Vector2(72f, -60f);
             gasBurstTrigger = false;
             shadowAlpha = 0f;
             stuckTimer = 0;
@@ -127,8 +128,8 @@ namespace RainWorldReplica
         {
             if (aiState == VultureAIState.SkyPatrol) return false;
 
-            bool hitHead = Vector2.Distance(rock.chunk.pos, Head.pos) < Head.rad + rock.chunk.rad + 4f;
-            bool hitBody = Vector2.Distance(rock.chunk.pos, Body.pos) < Body.rad + rock.chunk.rad + 2f;
+            bool hitHead = Vector2.Distance(rock.chunk.pos, Head.pos) < Head.rad + rock.chunk.rad + 8f;
+            bool hitBody = Vector2.Distance(rock.chunk.pos, Body.pos) < Body.rad + rock.chunk.rad + 6f;
             if (!hitHead && !hitBody) return false;
 
             float hitDir = Mathf.Sign(rock.chunk.vel.x);
@@ -203,7 +204,7 @@ namespace RainWorldReplica
 
             if (grabbedChunk != null)
             {
-                Vector2 beakPos = Head.pos + new Vector2(flipDirection * 14f, -4f);
+                Vector2 beakPos = Head.pos + new Vector2(flipDirection * 42f, -12f);
                 grabbedChunk.pos = Vector2.Lerp(grabbedChunk.pos, beakPos, 0.72f);
                 grabbedChunk.vel = Head.vel;
 
@@ -213,7 +214,7 @@ namespace RainWorldReplica
                 if (holdingPlayer)
                 {
                     player.grabbedByVulture = true;
-                    if (Body.pos.y > skyHeight - 40f)
+                    if (Body.pos.y > skyHeight - 60f)
                     {
                         consumedPlayer = true;
                         player.consumedByHazard = true;
@@ -225,7 +226,7 @@ namespace RainWorldReplica
                 else
                 {
                     player.grabbedByVulture = false;
-                    if (grabbedLizard != null && Body.pos.y > skyHeight - 40f)
+                    if (grabbedLizard != null && Body.pos.y > skyHeight - 60f)
                     {
                         grabbedLizard.Unregister();
                         grabbedLizard = null;
@@ -247,7 +248,6 @@ namespace RainWorldReplica
         {
             periodicSmokeTimer++;
 
-            // Trigger smoke burst when switching into crawling mode or every ~15 seconds (600 ticks)
             bool enteredCrawlMode = walkingMode && !prevWalkingMode;
             prevWalkingMode = walkingMode;
 
@@ -264,8 +264,8 @@ namespace RainWorldReplica
                 {
                     smokeCooldown = 2;
                     gasBurstTrigger = true;
-                    float sideX = (smokeBurstTicksLeft % 4 < 2) ? -12f : 12f;
-                    gasBurstPos = Body.pos + new Vector2(sideX, 11f);
+                    float sideX = (smokeBurstTicksLeft % 4 < 2) ? -36f : 36f;
+                    gasBurstPos = Body.pos + new Vector2(sideX, 33f);
                 }
             }
         }
@@ -306,30 +306,31 @@ namespace RainWorldReplica
 
         private void ScanSurroundings(out bool nearFloor, out float vertClearance, out float horizClearance)
         {
-            float upDist = RayTileClearance(Body.pos, Vector2.up, 110f);
-            float downDist = RayTileClearance(Body.pos, Vector2.down, 110f);
-            float leftDist = RayTileClearance(Body.pos, Vector2.left, 110f);
-            float rightDist = RayTileClearance(Body.pos, Vector2.right, 110f);
+            // Clearance rays scaled 3x so the large vulture senses headroom properly
+            float upDist = RayTileClearance(Body.pos, Vector2.up, 300f);
+            float downDist = RayTileClearance(Body.pos, Vector2.down, 300f);
+            float leftDist = RayTileClearance(Body.pos, Vector2.left, 300f);
+            float rightDist = RayTileClearance(Body.pos, Vector2.right, 300f);
 
             vertClearance = upDist + downDist;
             horizClearance = leftDist + rightDist;
-            nearFloor = downDist < 54f || Body.contactPoint.y == -1;
+            nearFloor = downDist < 140f || Body.contactPoint.y == -1;
 
-            float headUp = RayTileClearance(Head.pos, Vector2.up, 70f);
-            float headDown = RayTileClearance(Head.pos, Vector2.down, 70f);
+            float headUp = RayTileClearance(Head.pos, Vector2.up, 200f);
+            float headDown = RayTileClearance(Head.pos, Vector2.down, 200f);
             float minGap = Mathf.Min(vertClearance, Mathf.Min(horizClearance, headUp + headDown));
 
-            float targetTight = Mathf.Clamp01(1f - Mathf.InverseLerp(45f, 115f, minGap));
+            float targetTight = Mathf.Clamp01(1f - Mathf.InverseLerp(120f, 280f, minGap));
             if (Body.pos.y > room.height * RWRoom.TileSize) targetTight = 0f;
             tightSpaceAmount = Mathf.Lerp(tightSpaceAmount, targetTight, 0.22f);
 
-            Body.rad = Mathf.Lerp(29.0f, 15.5f, tightSpaceAmount);
-            neckConn.distance = Mathf.Lerp(64.0f, 34.0f, tightSpaceAmount);
+            Body.rad = Mathf.Lerp(87.0f, 46.5f, tightSpaceAmount);
+            neckConn.distance = Mathf.Lerp(192.0f, 102.0f, tightSpaceAmount);
         }
 
         private float RayTileClearance(Vector2 origin, Vector2 dir, float maxDist)
         {
-            const float step = 10f;
+            const float step = 14f;
             for (float d = step; d <= maxDist; d += step)
             {
                 Vector2 p = origin + dir * d;
@@ -354,11 +355,11 @@ namespace RainWorldReplica
             for (int w = 0; w < 2; w++)
             {
                 float side = w == 0 ? -1f : 1f;
-                Vector2 shoulder = Body.pos + new Vector2(side * 16f, 6f);
+                Vector2 shoulder = Body.pos + new Vector2(side * 48f, 18f);
 
                 bool shouldReachNew = (w == activeCrawlWing && wingStepTimer <= 3) ||
                                       !wingGripping[w] ||
-                                      Vector2.Distance(shoulder, wingCrawlTarget[w]) > 82f;
+                                      Vector2.Distance(shoulder, wingCrawlTarget[w]) > 145f;
 
                 if (shouldReachNew)
                 {
@@ -369,7 +370,7 @@ namespace RainWorldReplica
                     }
                     else
                     {
-                        wingCrawlTarget[w] = shoulder + (crawlDir * 36f + Vector2.down * 26f);
+                        wingCrawlTarget[w] = shoulder + (crawlDir * 70f + Vector2.down * 45f);
                         wingGripping[w] = false;
                     }
                 }
@@ -378,16 +379,16 @@ namespace RainWorldReplica
                 {
                     Vector2 toGrip = wingCrawlTarget[w] - shoulder;
                     float d = toGrip.magnitude;
-                    if (d > 8f)
+                    if (d > 16f)
                     {
                         Vector2 pull = (toGrip / d * 0.55f + crawlDir * 0.65f).normalized;
-                        totalDragPull += pull * 2.1f;
+                        totalDragPull += pull * 2.8f;
                     }
                 }
             }
 
-            Body.vel = Vector2.Lerp(Body.vel, totalDragPull + crawlDir * 1.4f, 0.24f);
-            Head.vel = Vector2.Lerp(Head.vel, crawlDir * 4.4f, 0.28f);
+            Body.vel = Vector2.Lerp(Body.vel, totalDragPull + crawlDir * 1.8f, 0.24f);
+            Head.vel = Vector2.Lerp(Head.vel, crawlDir * 5.2f, 0.28f);
         }
 
         private bool TryFindWingAnchor(Vector2 shoulder, Vector2 crawlDir, float side, out Vector2 anchor)
@@ -403,7 +404,7 @@ namespace RainWorldReplica
 
             for (int i = 0; i < probeDirs.Length; i++)
             {
-                for (float d = 16f; d <= 76f; d += 12f)
+                for (float d = 35f; d <= 160f; d += 25f)
                 {
                     Vector2 p = shoulder + probeDirs[i] * d;
                     Vector2Int tc = room.WorldToTile(p);
@@ -420,7 +421,7 @@ namespace RainWorldReplica
 
         private Vector2 ComputeCorridorAvoidanceDir(Vector2 origin, Vector2 desiredDir)
         {
-            if (RayTileClearance(origin, desiredDir, 55f) >= 45f)
+            if (RayTileClearance(origin, desiredDir, 90f) >= 70f)
                 return desiredDir;
 
             float baseAng = Mathf.Atan2(desiredDir.y, desiredDir.x);
@@ -431,9 +432,9 @@ namespace RainWorldReplica
             {
                 float ang = baseAng + i * 25f * Mathf.Deg2Rad;
                 Vector2 cand = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
-                float clear = RayTileClearance(origin, cand, 80f);
+                float clear = RayTileClearance(origin, cand, 140f);
                 float align = Vector2.Dot(cand, desiredDir);
-                float score = clear + align * 28f;
+                float score = clear + align * 40f;
                 if (score > bestScore)
                 {
                     bestScore = score;
@@ -521,7 +522,7 @@ namespace RainWorldReplica
                 }
             }
 
-            if (Vector2.Distance(Body.pos, lastStuckPos) < 1.2f)
+            if (Vector2.Distance(Body.pos, lastStuckPos) < 2.0f)
             {
                 stuckTimer++;
                 int stuckCap = walkingMode ? 75 : 48;
@@ -545,7 +546,7 @@ namespace RainWorldReplica
             lookTarget = activeTarget.pos;
             if (Mathf.Abs(toPrey.x) > 4f) flipDirection = toPrey.x >= 0 ? 1 : -1;
 
-            walkingMode = (nearFloor && dist < 210f) || tightSpaceAmount > 0.35f;
+            walkingMode = (nearFloor && dist < 320f) || tightSpaceAmount > 0.35f;
 
             if (aiState == VultureAIState.BiteWindup)
             {
@@ -553,13 +554,13 @@ namespace RainWorldReplica
                 biteTimer--;
                 jawOpen = Mathf.Lerp(jawOpen, 1f, 0.5f);
                 tuskExtend = Mathf.Lerp(tuskExtend, 1f, 0.5f);
-                Head.vel = Vector2.Lerp(Head.vel, -toPrey.normalized * 1.5f, 0.3f);
+                Head.vel = Vector2.Lerp(Head.vel, -toPrey.normalized * 2.5f, 0.3f);
                 if (biteTimer <= 0)
                 {
                     aiState = VultureAIState.Lunge;
                     biteTimer = 10;
-                    Head.vel = toPrey.normalized * 14.2f;
-                    Body.vel = Vector2.Lerp(Body.vel, toPrey.normalized * 8.0f, 0.5f);
+                    Head.vel = toPrey.normalized * 18.0f;
+                    Body.vel = Vector2.Lerp(Body.vel, toPrey.normalized * 10.0f, 0.5f);
                 }
                 return;
             }
@@ -569,7 +570,7 @@ namespace RainWorldReplica
                 wingPhase += 0.20f;
                 biteTimer--;
                 jawOpen = Mathf.Lerp(jawOpen, 0.1f, 0.4f);
-                if (Vector2.Distance(Head.pos, activeTarget.pos) < activeTarget.rad + Head.rad + 14f)
+                if (Vector2.Distance(Head.pos, activeTarget.pos) < activeTarget.rad + Head.rad + 28f)
                 {
                     if (dll != null && activeTarget == dll.MainCore)
                     {
@@ -596,8 +597,8 @@ namespace RainWorldReplica
                 return;
             }
 
-            jawOpen = Mathf.Lerp(jawOpen, dist < 140f ? 0.45f : 0.1f, 0.2f);
-            tuskExtend = Mathf.Lerp(tuskExtend, dist < 120f ? 0.6f : 0f, 0.2f);
+            jawOpen = Mathf.Lerp(jawOpen, dist < 260f ? 0.45f : 0.1f, 0.2f);
+            tuskExtend = Mathf.Lerp(tuskExtend, dist < 240f ? 0.6f : 0f, 0.2f);
 
             if (walkingMode)
             {
@@ -608,14 +609,15 @@ namespace RainWorldReplica
             else
             {
                 wingPhase += 0.22f;
-                Vector2 hoverGoal = activeTarget.pos + new Vector2(-flipDirection * 26f, 34f);
+                Vector2 hoverGoal = activeTarget.pos + new Vector2(-flipDirection * 45f, 75f);
                 Vector2 dir = ComputeCorridorAvoidanceDir(Body.pos, (hoverGoal - Body.pos).normalized);
 
-                Body.vel = Vector2.Lerp(Body.vel, dir * 6.2f, 0.20f);
-                Head.vel = Vector2.Lerp(Head.vel, (activeTarget.pos - Head.pos).normalized * 5.6f, 0.25f);
+                Body.vel = Vector2.Lerp(Body.vel, dir * 7.5f, 0.20f);
+                Head.vel = Vector2.Lerp(Head.vel, (activeTarget.pos - Head.pos).normalized * 7.0f, 0.25f);
             }
 
-            if (dist < 76f && biteCooldown == 0 && room.HasLineOfSight(Head.pos, activeTarget.pos))
+            // Initiate strike when within reach
+            if (dist < 220f && biteCooldown == 0 && room.HasLineOfSight(Head.pos, activeTarget.pos))
             {
                 aiState = VultureAIState.BiteWindup;
                 biteTimer = 7;
@@ -631,12 +633,12 @@ namespace RainWorldReplica
             if (!consumedPlayer && !player.consumedByHazard)
             {
                 float d = Vector2.Distance(Body.pos, player.Head.pos);
-                if (d < 1300f)
+                if (d < 1600f)
                 {
                     bool inOpen = HasOpenSkyAbove(player.Head.pos.x, player.Head.pos.y + 15f) || room.HasLineOfSight(Head.pos, player.Head.pos);
                     if (inOpen)
                     {
-                        float score = 1f - d / 1300f;
+                        float score = 1f - d / 1600f;
                         if (!hasMask) score *= 1.35f;
                         if (score > bestScore) { bestScore = score; target = player.Head; }
                     }
@@ -651,12 +653,12 @@ namespace RainWorldReplica
                     if (liz.consumed || liz.stunTimer > 100) continue;
 
                     float d = Vector2.Distance(Body.pos, liz.Body.pos);
-                    if (d < 1300f)
+                    if (d < 1600f)
                     {
                         bool inOpen = HasOpenSkyAbove(liz.Body.pos.x, liz.Body.pos.y + 15f) || room.HasLineOfSight(Head.pos, liz.Body.pos);
                         if (inOpen)
                         {
-                            float score = (1f - d / 1300f) * 1.25f;
+                            float score = (1f - d / 1600f) * 1.25f;
                             if (score > bestScore) { bestScore = score; target = liz.Body; targetLiz = liz; }
                         }
                     }
@@ -666,9 +668,9 @@ namespace RainWorldReplica
             if (dll != null && dll.deafTimer == 0)
             {
                 float d = Vector2.Distance(Body.pos, dll.MainCore.pos);
-                if (d < 900f && room.HasLineOfSight(Head.pos, dll.MainCore.pos))
+                if (d < 1100f && room.HasLineOfSight(Head.pos, dll.MainCore.pos))
                 {
-                    float score = (1f - d / 900f) * 0.85f;
+                    float score = (1f - d / 1100f) * 0.85f;
                     if (score > bestScore) { bestScore = score; target = dll.MainCore; targetLiz = null; }
                 }
             }

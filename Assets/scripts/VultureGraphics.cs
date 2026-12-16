@@ -5,32 +5,34 @@ namespace RainWorldReplica
 {
     public class VultureGraphics : MonoBehaviour
     {
+        private const float OverallVisualScale = 0.7f;
+        private const float ThinFeatureScale = 0.55f;
         private Vulture v;
 
-        // Compact, rounded pitch-black torso lobes
+        // 3x larger rounded pitch-black torso lobes
         private Transform[] bodyLobes = new Transform[5];
         private Vector2[] lobeOffsets =
         {
             new Vector2(0f, 0f),
-            new Vector2(-13f, 2f),
-            new Vector2(13f, 2f),
-            new Vector2(0f, -12f),
-            new Vector2(0f, 11f)
+            new Vector2(-39f, 6f),
+            new Vector2(39f, 6f),
+            new Vector2(0f, -36f),
+            new Vector2(0f, 33f)
         };
         private Vector2[] lobeScales =
         {
-            new Vector2(40f, 38f),
-            new Vector2(28f, 26f),
-            new Vector2(28f, 26f),
-            new Vector2(30f, 24f),
-            new Vector2(11f, 22f)
+            new Vector2(120f, 114f),
+            new Vector2(84f, 78f),
+            new Vector2(84f, 78f),
+            new Vector2(90f, 72f),
+            new Vector2(33f, 66f)
         };
 
         private Transform headTr, maskTr, eyeTr, jawTr, tuskTopTr, tuskBotTr, shadowTr;
         private SpriteRenderer maskSR, shadowSR;
         private Transform jetLTr, jetRTr;
 
-        // Longer, thinner 9-segment seamless pitch-black neck chain
+        // 3x larger, long 9-segment seamless pitch-black neck chain
         private const int NeckSegs = 9;
         private TailSegment[] neckChain = new TailSegment[NeckSegs];
         private Mesh neckMesh;
@@ -38,15 +40,15 @@ namespace RainWorldReplica
         private Color[] neckCols;
         private Material ribbonMat;
 
-        // 8-segment slender wing spines
+        // Compensates for the overall visual scale to make the visible wingspan 1.5x wider.
         private const int WingSegs = 8;
-        private const float WingSegLen = 15.0f;
+        private const float WingSegLen = 26.25f * 2.4f;
         private TailSegment[][] wingChains = new TailSegment[2][];
         private Mesh[] wingMeshes = new Mesh[2];
         private Vector3[][] wingVerts = new Vector3[2][];
         private Color[][] wingCols = new Color[2][];
 
-        // 10 distinct, separated slim ribbon feathers per wing
+        // 10 distinct, 3.5x larger ribbon feathers per wing (5-node flexible strips)
         private const int FeathersPerWing = 10;
         private const int FeatherNodes = 5;
         private struct FeatherRibbon
@@ -63,15 +65,15 @@ namespace RainWorldReplica
         private Vector3[][] featherVerts = new Vector3[2][];
         private Color[][] featherCols = new Color[2][];
 
-        // 2 dark organic dangling lower appendages
+        // 3x larger dangling lower appendages
         private static readonly int[] AppendageSegCounts = { 4, 6 };
-        private const float AppendageSegLen = 6.8f;
+        private const float AppendageSegLen = 20.4f;
         private TailSegment[][] appChains = new TailSegment[2][];
         private Mesh[] appMeshes = new Mesh[2];
         private Vector3[][] appVerts = new Vector3[2][];
         private Color[][] appCols = new Color[2][];
 
-        // Non-continuous smoke pool (fires only on v.gasBurstTrigger: every ~15s or on crawl mode switch)
+        // Smoke pool
         private struct GasPuff
         {
             public Transform tr;
@@ -87,7 +89,7 @@ namespace RainWorldReplica
         private Vector2 lastBodyAnchor;
         private float breathPhase;
 
-        // Pure pitch-black body, dark muted shoulder cowls, and dark Black -> Purple -> Green feathers
+        // Dark authentic palette
         private readonly Color bodyCol = new Color(0.022f, 0.014f, 0.028f, 1f);
         private readonly Color cowlDarkGreen = new Color(0.20f, 0.24f, 0.12f, 1f);
         private readonly Color plumePurple = new Color(0.30f, 0.05f, 0.36f, 1f);
@@ -120,9 +122,9 @@ namespace RainWorldReplica
             for (int w = 0; w < 2; w++)
             {
                 float side = w == 0 ? -1f : 1f;
-                Vector2 sh = bPos + new Vector2(side * 16f, 6f);
+                Vector2 sh = bPos + new Vector2(side * 48f, 18f);
                 for (int s = 0; s < WingSegs; s++)
-                    wingChains[w][s].Reset(sh + new Vector2(side * (s + 1) * WingSegLen, 8f));
+                    wingChains[w][s].Reset(sh + new Vector2(side * (s + 1) * WingSegLen, 24f));
 
                 for (int f = 0; f < FeathersPerWing; f++)
                 {
@@ -138,9 +140,9 @@ namespace RainWorldReplica
                     }
                 }
 
-                Vector2 appRoot = bPos + new Vector2(side * 10f, -14f);
+                Vector2 appRoot = bPos + new Vector2(side * 30f, -42f);
                 for (int s = 0; s < appChains[w].Length; s++)
-                    appChains[w][s].Reset(appRoot + new Vector2(side * 2f, -(s + 1) * AppendageSegLen));
+                    appChains[w][s].Reset(appRoot + new Vector2(side * 6f, -(s + 1) * AppendageSegLen));
             }
         }
 
@@ -165,7 +167,7 @@ namespace RainWorldReplica
             Vector2 hPos = v.Head.pos;
 
             Vector2 bodyDelta = bPos - lastBodyAnchor;
-            if (bodyDelta.sqrMagnitude > 2500f)
+            if (bodyDelta.sqrMagnitude > 4000f)
             {
                 ReanchorAllChains();
                 bodyDelta = Vector2.zero;
@@ -176,25 +178,25 @@ namespace RainWorldReplica
             float segLenScale = Mathf.Lerp(1.0f, 0.62f, tight);
             float activeWingSegLen = WingSegLen * segLenScale;
 
-            // 1. Long, thin 9-segment neck chain
+            // 1. Long, thin 9-segment neck chain (scaled 3x)
             Vector2 neckChord = hPos - bPos;
             Vector2 neckPerp = neckChord.sqrMagnitude > 0.01f ? new Vector2(-neckChord.y, neckChord.x).normalized : Vector2.right;
             for (int s = 0; s < NeckSegs; s++)
             {
                 float t = (float)(s + 1) / NeckSegs;
-                Vector2 target = Vector2.Lerp(bPos, hPos, t) + neckPerp * (Mathf.Sin(t * Mathf.PI * 1.4f) * 7f * v.flipDirection * (1f - tight * 0.5f));
+                Vector2 target = Vector2.Lerp(bPos, hPos, t) + neckPerp * (Mathf.Sin(t * Mathf.PI * 1.4f) * 21f * v.flipDirection * (1f - tight * 0.5f));
                 Vector2 parent = (s == 0) ? bPos : neckChain[s - 1].pos;
                 Vector2 pull = (target - neckChain[s].pos) * 0.44f;
                 neckChain[s].Update(parent, pull, v.room.gravity * 0.06f, v.room);
             }
-            EnforceChainLengths(bPos, neckChain, Mathf.Max(4.2f, neckChord.magnitude / NeckSegs), pinEnd: true, endTarget: hPos);
+            EnforceChainLengths(bPos, neckChain, Mathf.Max(12.5f, neckChord.magnitude / NeckSegs), pinEnd: true, endTarget: hPos);
 
-            // 2. Wing spines + 10 separated slim dark ribbon feathers
+            // 2. 1.75x wingspan spines + feathers gradually increasing from torso to wingtip
             float flapVel = Mathf.Cos(v.wingPhase);
             for (int w = 0; w < 2; w++)
             {
                 float side = w == 0 ? -1f : 1f;
-                Vector2 shoulder = bPos + new Vector2(side * Mathf.Lerp(16f, 9f, tight), 6f);
+                Vector2 shoulder = bPos + new Vector2(side * Mathf.Lerp(48f, 26f, tight), 18f);
 
                 Vector2 prevPos = shoulder;
                 for (int s = 0; s < WingSegs; s++)
@@ -205,7 +207,7 @@ namespace RainWorldReplica
                     if (v.walkingMode || tight > 0.25f)
                     {
                         Vector2 crawlTip = v.wingCrawlTarget[w];
-                        float arch = Mathf.Sin(sFrac * Mathf.PI) * Mathf.Lerp(18f, 6f, tight);
+                        float arch = Mathf.Sin(sFrac * Mathf.PI) * Mathf.Lerp(38f, 14f, tight);
                         Vector2 archDir = Vector2.up * (1f - tight * 0.5f);
                         targetP = Vector2.Lerp(shoulder, crawlTip, sFrac) + archDir * arch;
                     }
@@ -229,7 +231,7 @@ namespace RainWorldReplica
                 }
                 EnforceChainLengths(shoulder, wingChains[w], activeWingSegLen, pinEnd: false, endTarget: Vector2.zero);
 
-                // Separated slim ribbon feathers (perpendicular off spar, fanning at wingtip)
+                // Separated ribbon feathers (length gradually increases towards the wingtip)
                 float featherLenScale = v.walkingMode ? Mathf.Lerp(0.68f, 0.34f, tight) : Mathf.Lerp(1.0f, 0.34f, tight);
                 for (int f = 0; f < FeathersPerWing; f++)
                 {
@@ -242,7 +244,6 @@ namespace RainWorldReplica
                     Vector2 sparTan = GetWingTangent(w, r.sparFrac);
                     r.pos[0] = root;
 
-                    // Trailing normal behind the wing bone for both left (-1) and right (+1) wings
                     Vector2 trailPerp = new Vector2(sparTan.y * side, -sparTan.x * side);
 
                     Vector2 idealDir;
@@ -271,8 +272,8 @@ namespace RainWorldReplica
                         r.pos[n] += bodyDelta * 0.55f;
 
                         float curlFactor = (v.walkingMode || tight > 0.25f)
-                            ? Mathf.Lerp(4.5f, 11.0f, tight) * nf * nf
-                            : (-flapVel * 3.8f + Mathf.Sin(v.wingPhase - t * 2f - nf * 1.4f) * 2.2f) * nf;
+                            ? Mathf.Lerp(8.0f, 22.0f, tight) * nf * nf
+                            : (-flapVel * 6.5f + Mathf.Sin(v.wingPhase - t * 2f - nf * 1.4f) * 4.5f) * nf;
                         Vector2 idealNode = root + idealDir * (segLen * n) + curvePerp * curlFactor;
 
                         r.vel[n] = Vector2.Lerp(r.vel[n], (idealNode - r.pos[n]) * Mathf.Lerp(0.55f, 0.32f, nf), 0.40f);
@@ -286,12 +287,12 @@ namespace RainWorldReplica
                 }
 
                 // 2 dangling bottom appendages
-                Vector2 appRoot = bPos + new Vector2(side * 10f, -14f);
+                Vector2 appRoot = bPos + new Vector2(side * 30f, -42f);
                 int segCount = appChains[w].Length;
                 for (int s = 0; s < segCount; s++)
                 {
                     Vector2 parent = (s == 0) ? appRoot : appChains[w][s - 1].pos;
-                    float sway = Mathf.Sin(v.wingPhase * 0.7f + w * 2.1f - s * 0.6f) * 0.42f;
+                    float sway = Mathf.Sin(v.wingPhase * 0.7f + w * 2.1f - s * 0.6f) * 1.25f;
                     Vector2 push = tight > 0.25f
                         ? new Vector2(-v.flipDirection * 0.85f, -0.35f)
                         : new Vector2(side * 0.18f + sway, -0.88f);
@@ -300,19 +301,19 @@ namespace RainWorldReplica
                 EnforceChainLengths(appRoot, appChains[w], AppendageSegLen * Mathf.Lerp(1f, 0.7f, tight), pinEnd: false, endTarget: Vector2.zero);
             }
 
-            // Spawn smoke ONLY when triggered by Vulture (every ~15s or on crawl mode switch)
+            // Smoke particle simulation
             if (v.gasBurstTrigger)
             {
                 for (int i = 0; i < 2; i++)
                 {
-                    Vector2 sp = v.gasBurstPos + new Vector2(Random.Range(-5f, 5f), Random.Range(-3f, 3f));
+                    Vector2 sp = v.gasBurstPos + new Vector2(Random.Range(-15f, 15f), Random.Range(-9f, 9f));
                     gasPool[gasCursor].pos = sp;
                     gasPool[gasCursor].lastPos = sp;
-                    gasPool[gasCursor].vel = new Vector2(Random.Range(-1.4f, 1.4f), Random.Range(-4.4f, -2.0f));
+                    gasPool[gasCursor].vel = new Vector2(Random.Range(-3.5f, 3.5f), Random.Range(-9.5f, -4.5f));
                     gasPool[gasCursor].life = gasPool[gasCursor].maxLife;
                     gasPool[gasCursor].rot = Random.Range(0f, 360f);
-                    gasPool[gasCursor].startScale = Random.Range(7f, 11f);
-                    gasPool[gasCursor].endScale = Random.Range(22f, 32f);
+                    gasPool[gasCursor].startScale = Random.Range(20f, 32f);
+                    gasPool[gasCursor].endScale = Random.Range(65f, 95f);
                     gasCursor = (gasCursor + 1) % gasPool.Length;
                 }
             }
@@ -324,7 +325,7 @@ namespace RainWorldReplica
                     gasPool[i].lastPos = gasPool[i].pos;
                     gasPool[i].pos += gasPool[i].vel;
                     gasPool[i].vel *= 0.93f;
-                    gasPool[i].vel += new Vector2(Random.Range(-0.15f, 0.15f), -0.06f);
+                    gasPool[i].vel += new Vector2(Random.Range(-0.2f, 0.2f), -0.1f);
                     gasPool[i].life -= 1f;
                 }
             }
@@ -366,7 +367,8 @@ namespace RainWorldReplica
             shadowTr.gameObject.SetActive(v.shadowAlpha > 0.02f);
             if (shadowTr.gameObject.activeSelf)
             {
-                shadowTr.position = new Vector3(v.shadowPos.x, v.shadowPos.y, 4.2f);
+                Vector2 shadowPos = ScaleVisualPoint(v.shadowPos, bPos);
+                shadowTr.position = new Vector3(shadowPos.x, shadowPos.y, 4.2f);
                 shadowSR.color = new Color(0.02f, 0.02f, 0.04f, v.shadowAlpha);
             }
 
@@ -374,71 +376,89 @@ namespace RainWorldReplica
             if (neckDir.sqrMagnitude < 0.01f) neckDir = Vector2.down;
             float bodyTilt = Mathf.Atan2(neckDir.y, neckDir.x) * Mathf.Rad2Deg * 0.14f;
             Quaternion bRot = Quaternion.Euler(0f, 0f, bodyTilt);
-            float breath = Mathf.Sin(breathPhase) * 0.9f;
+            float breath = Mathf.Sin(breathPhase) * 2.7f;
             float bodySquish = Mathf.Lerp(1.0f, 0.72f, v.tightSpaceAmount);
 
+            // Torso lobes
             for (int i = 0; i < bodyLobes.Length; i++)
             {
                 Vector2 off = bRot * (lobeOffsets[i] * bodySquish);
                 float zLobe = i == 4 ? -0.805f : (-0.78f - i * 0.004f);
-                bodyLobes[i].position = new Vector3(bPos.x + off.x, bPos.y + off.y, zLobe);
+                Vector2 lobePos = ScaleVisualPoint(bPos + off, bPos);
+                bodyLobes[i].position = new Vector3(lobePos.x, lobePos.y, zLobe);
                 bodyLobes[i].rotation = bRot;
-                bodyLobes[i].localScale = new Vector3((lobeScales[i].x + (i == 4 ? 0f : breath)) * bodySquish, (lobeScales[i].y - breath * 0.4f) * bodySquish, 1f);
+                bodyLobes[i].localScale = new Vector3(
+                    (lobeScales[i].x + (i == 4 ? 0f : breath)) * bodySquish * OverallVisualScale,
+                    (lobeScales[i].y - breath * 0.4f) * bodySquish * OverallVisualScale, 1f);
             }
 
-            Vector2 jetLOff = bRot * (new Vector2(-12f, 9f) * bodySquish);
-            Vector2 jetROff = bRot * (new Vector2(12f, 9f) * bodySquish);
-            jetLTr.position = new Vector3(bPos.x + jetLOff.x, bPos.y + jetLOff.y, -0.798f);
+            // Shoulder cowls
+            Vector2 jetLOff = bRot * (new Vector2(-36f, 27f) * bodySquish);
+            Vector2 jetROff = bRot * (new Vector2(36f, 27f) * bodySquish);
+            Vector2 jetLPos = ScaleVisualPoint(bPos + jetLOff, bPos);
+            Vector2 jetRPos = ScaleVisualPoint(bPos + jetROff, bPos);
+            jetLTr.position = new Vector3(jetLPos.x, jetLPos.y, -0.798f);
             jetLTr.rotation = Quaternion.Euler(0f, 0f, bodyTilt + 5f);
-            jetLTr.localScale = new Vector3(-26f * bodySquish, 26f * bodySquish, 1f);
-            jetRTr.position = new Vector3(bPos.x + jetROff.x, bPos.y + jetROff.y, -0.798f);
+            jetLTr.localScale = new Vector3(-78f * bodySquish * OverallVisualScale, 78f * bodySquish * OverallVisualScale, 1f);
+            jetRTr.position = new Vector3(jetRPos.x, jetRPos.y, -0.798f);
             jetRTr.rotation = Quaternion.Euler(0f, 0f, bodyTilt - 5f);
-            jetRTr.localScale = new Vector3(26f * bodySquish, 26f * bodySquish, 1f);
+            jetRTr.localScale = new Vector3(78f * bodySquish * OverallVisualScale, 78f * bodySquish * OverallVisualScale, 1f);
 
-            // Thinner, longer pitch-black neck ribbon
-            Vector2 neckOrigin = bPos + neckDir * 5f;
-            RebuildChainRibbon(neckOrigin, neckChain, neckMesh, neckVerts, neckCols, 6.8f * bodySquish, 3.6f, bodyCol, bodyCol, timeStacker);
+            // Seamless pitch-black neck ribbon
+            Vector2 neckOrigin = bPos + neckDir * 16f;
+            RebuildChainRibbon(neckOrigin, neckChain, neckMesh, neckVerts, neckCols,
+                18.0f * bodySquish * ThinFeatureScale, 9.5f * ThinFeatureScale, bodyCol, bodyCol, timeStacker, bPos);
 
+            // Head, mask, jaws, tusks, and eyes
             Vector2 aimDir = (v.lookTarget - hPos).normalized;
             if (aimDir.sqrMagnitude < 0.01f) aimDir = new Vector2(v.flipDirection, 0f);
             float hAng = Mathf.Atan2(aimDir.y, aimDir.x) * Mathf.Rad2Deg;
             float sign = v.flipDirection >= 0 ? 1f : -1f;
             Vector2 up = new Vector2(-aimDir.y, aimDir.x) * sign;
 
-            headTr.position = new Vector3(hPos.x, hPos.y, -0.88f);
+            Vector2 drawHeadPos = ScaleVisualPoint(hPos, bPos);
+            headTr.position = new Vector3(drawHeadPos.x, drawHeadPos.y, -0.88f);
             headTr.rotation = Quaternion.Euler(0f, 0f, hAng);
 
             maskSR.gameObject.SetActive(v.hasMask);
             if (v.hasMask)
             {
-                maskTr.position = new Vector3(hPos.x + aimDir.x * 4.5f, hPos.y + aimDir.y * 4.5f, -0.92f);
+                Vector2 maskPos = ScaleVisualPoint(hPos + aimDir * 13.5f, bPos);
+                maskTr.position = new Vector3(maskPos.x, maskPos.y, -0.92f);
                 maskTr.rotation = Quaternion.Euler(0f, 0f, hAng);
                 maskSR.flipY = sign < 0;
             }
 
-            eyeTr.position = new Vector3(hPos.x + aimDir.x * 3.0f + up.x * 2.2f, hPos.y + aimDir.y * 3.0f + up.y * 2.2f, -0.95f);
-            jawTr.position = new Vector3(hPos.x + aimDir.x * 3.5f - up.x * 3.5f, hPos.y + aimDir.y * 3.5f - up.y * 3.5f, -0.89f);
+            Vector2 eyePos = ScaleVisualPoint(hPos + aimDir * 9.0f + up * 6.6f, bPos);
+            Vector2 jawPos = ScaleVisualPoint(hPos + aimDir * 10.5f - up * 10.5f, bPos);
+            eyeTr.position = new Vector3(eyePos.x, eyePos.y, -0.95f);
+            jawTr.position = new Vector3(jawPos.x, jawPos.y, -0.89f);
             jawTr.rotation = Quaternion.Euler(0f, 0f, hAng - sign * v.jawOpen * 36f);
 
-            float tuskDist = 4f + v.tuskExtend * 6f;
-            tuskTopTr.position = new Vector3(hPos.x + aimDir.x * tuskDist + up.x * 4.2f, hPos.y + aimDir.y * tuskDist + up.y * 4.2f, -0.91f);
+            float tuskDist = 12f + v.tuskExtend * 18f;
+            Vector2 topTuskPos = ScaleVisualPoint(hPos + aimDir * tuskDist + up * 12.6f, bPos);
+            Vector2 bottomTuskPos = ScaleVisualPoint(hPos + aimDir * tuskDist - up * 12.6f, bPos);
+            tuskTopTr.position = new Vector3(topTuskPos.x, topTuskPos.y, -0.91f);
             tuskTopTr.rotation = Quaternion.Euler(0f, 0f, hAng - 90f + sign * 25f);
-            tuskBotTr.position = new Vector3(hPos.x + aimDir.x * tuskDist - up.x * 4.2f, hPos.y + aimDir.y * tuskDist - up.y * 4.2f, -0.91f);
+            tuskBotTr.position = new Vector3(bottomTuskPos.x, bottomTuskPos.y, -0.91f);
             tuskBotTr.rotation = Quaternion.Euler(0f, 0f, hAng - 90f - sign * 25f);
 
+            // Expanded wings with thinner spines and feathers
             for (int w = 0; w < 2; w++)
             {
                 float side = w == 0 ? -1f : 1f;
-                Vector2 shoulder = bPos + new Vector2(side * Mathf.Lerp(16f, 9f, v.tightSpaceAmount), 6f);
+                Vector2 shoulder = bPos + new Vector2(side * Mathf.Lerp(48f, 26f, v.tightSpaceAmount), 18f);
 
-                RebuildWingSmoothRibbon(shoulder, wingChains[w], wingMeshes[w], wingVerts[w], wingCols[w], bodyCol, bodySquish, timeStacker);
-                RebuildWingFeatherRibbons(w, timeStacker);
+                RebuildWingSmoothRibbon(shoulder, wingChains[w], wingMeshes[w], wingVerts[w], wingCols[w],
+                    bodyCol, bodySquish * ThinFeatureScale, timeStacker, bPos);
+                RebuildWingFeatherRibbons(w, timeStacker, bPos);
 
-                Vector2 appRoot = bPos + new Vector2(side * 10f, -14f);
-                RebuildAppendageRibbon(appRoot, appChains[w], appMeshes[w], appVerts[w], appCols[w], w == 1, timeStacker);
+                Vector2 appRoot = bPos + new Vector2(side * 30f, -42f);
+                RebuildAppendageRibbon(appRoot, appChains[w], appMeshes[w], appVerts[w], appCols[w],
+                    w == 1, timeStacker, bPos);
             }
 
-            // Smoke puffs: White -> Pink-Purple -> Dark Purplish-Black
+            // Smoke puffs
             for (int i = 0; i < gasPool.Length; i++)
             {
                 if (gasPool[i].life > 0f)
@@ -446,11 +466,12 @@ namespace RainWorldReplica
                     float age = 1f - (gasPool[i].life / gasPool[i].maxLife);
                     Vector2 gp = Vector2.Lerp(gasPool[i].lastPos, gasPool[i].pos, timeStacker);
                     gasPool[i].tr.gameObject.SetActive(true);
-                    gasPool[i].tr.position = new Vector3(gp.x, gp.y, -0.70f);
+                    Vector2 drawPuffPos = ScaleVisualPoint(gp, bPos);
+                    gasPool[i].tr.position = new Vector3(drawPuffPos.x, drawPuffPos.y, -0.70f);
                     gasPool[i].tr.rotation = Quaternion.Euler(0f, 0f, gasPool[i].rot + age * 35f);
 
                     float s = Mathf.Lerp(gasPool[i].startScale, gasPool[i].endScale, Mathf.Sqrt(age));
-                    gasPool[i].tr.localScale = new Vector3(s, s, 1f);
+                    gasPool[i].tr.localScale = new Vector3(s * OverallVisualScale, s * OverallVisualScale, 1f);
 
                     Color puffCol;
                     if (age < 0.28f)
@@ -472,7 +493,7 @@ namespace RainWorldReplica
             if (v.droppedMask != null && v.droppedMask.activeInWorld)
             {
                 if (v.droppedMask.tr == null)
-                    v.droppedMask.tr = MakePart("DroppedVultureMask", maskSR.sprite, maskBone, new Vector3(22f, 19f, 1f), 11, out v.droppedMask.sr);
+                    v.droppedMask.tr = MakePart("DroppedVultureMask", maskSR.sprite, maskBone, new Vector3(66f, 57f, 1f), 11, out v.droppedMask.sr);
 
                 bool isCarried = v.droppedMask.carried;
                 v.droppedMask.tr.gameObject.SetActive(!isCarried);
@@ -488,12 +509,12 @@ namespace RainWorldReplica
             }
         }
 
-        private void RebuildWingFeatherRibbons(int w, float timeStacker)
+        private void RebuildWingFeatherRibbons(int w, float timeStacker, Vector2 visualAnchor)
         {
             Vector3[] verts = featherVerts[w];
             Color[] cols = featherCols[w];
             float tight = v.tightSpaceAmount;
-            float widthMult = (v.walkingMode ? 0.78f : 1.0f) * Mathf.Lerp(1.0f, 0.60f, tight);
+            float widthMult = ThinFeatureScale * (v.walkingMode ? 0.78f : 1.0f) * Mathf.Lerp(1.0f, 0.60f, tight);
 
             for (int f = 0; f < FeathersPerWing; f++)
             {
@@ -515,11 +536,10 @@ namespace RainWorldReplica
                     Vector2 perp = tan.sqrMagnitude > 0.0001f ? new Vector2(-tan.y, tan.x).normalized : Vector2.right;
                     float vFrac = (float)n / (FeatherNodes - 1);
 
-                    // Slim, uniform separated ribbon bars with slightly squared/rounded ends
                     float widthCurve = Mathf.Lerp(0.92f, 0.74f, Mathf.Pow(vFrac, 1.8f));
                     float hw = r.baseHalfWidth * widthMult * widthCurve;
 
-                    // Dark gradient: Pitch Black (0..0.48) -> Deep Dark Purple (0.48..0.82) -> Dark Muted Green tips
+                    // Black -> Purple -> Dark Green tips
                     Color col;
                     if (vFrac < 0.48f)
                         col = bodyCol;
@@ -536,13 +556,14 @@ namespace RainWorldReplica
                 }
             }
 
+            ScaleVisualVertices(verts, visualAnchor);
             wingFeatherMeshes[w].vertices = verts;
             wingFeatherMeshes[w].colors = cols;
             wingFeatherMeshes[w].RecalculateBounds();
         }
 
         private void RebuildAppendageRibbon(Vector2 root, TailSegment[] chain, Mesh mesh, Vector3[] verts, Color[] cols,
-            bool isLongRight, float timeStacker)
+            bool isLongRight, float timeStacker, Vector2 visualAnchor)
         {
             int segCount = chain.Length;
             Vector2 prev = root;
@@ -550,7 +571,7 @@ namespace RainWorldReplica
             Vector2 firstCur = Vector2.Lerp(chain[0].lastPos, chain[0].pos, timeStacker);
             Vector2 rootDir = firstCur - root;
             if (rootDir.sqrMagnitude < 0.0001f) rootDir = Vector2.down;
-            float startHW = isLongRight ? 4.4f : 3.8f;
+            float startHW = (isLongRight ? 12.5f : 10.8f) * ThinFeatureScale;
             Vector2 rootPerp = new Vector2(-rootDir.y, rootDir.x).normalized * startHW;
             verts[0] = root + rootPerp;
             verts[1] = root - rootPerp;
@@ -565,9 +586,9 @@ namespace RainWorldReplica
                 Vector2 perp = new Vector2(-d.y, d.x).normalized;
 
                 float t = (float)(i + 1) / segCount;
-                float hw = isLongRight
-                    ? (t < 0.72f ? Mathf.Lerp(4.4f, 2.2f, t / 0.72f) : (t < 0.86f ? 3.8f : Mathf.Lerp(3.8f, 0.5f, (t - 0.86f) / 0.14f)))
-                    : Mathf.Lerp(3.8f, 0.7f, Mathf.Pow(t, 1.3f));
+                float hw = (isLongRight
+                    ? (t < 0.72f ? Mathf.Lerp(12.5f, 6.2f, t / 0.72f) : (t < 0.86f ? 10.5f : Mathf.Lerp(10.5f, 1.4f, (t - 0.86f) / 0.14f)))
+                    : Mathf.Lerp(10.8f, 2.0f, Mathf.Pow(t, 1.3f))) * ThinFeatureScale;
 
                 Color col = t < 0.45f
                     ? Color.Lerp(bodyCol, appMidDark, Smooth(t / 0.45f))
@@ -581,13 +602,14 @@ namespace RainWorldReplica
                 prev = cur;
             }
 
+            ScaleVisualVertices(verts, visualAnchor);
             mesh.vertices = verts;
             mesh.colors = cols;
             mesh.RecalculateBounds();
         }
 
         private static void RebuildWingSmoothRibbon(Vector2 root, TailSegment[] chain, Mesh mesh, Vector3[] verts, Color[] cols,
-            Color sparCol, float widthScale, float timeStacker)
+            Color sparCol, float widthScale, float timeStacker, Vector2 visualAnchor)
         {
             int segCount = chain.Length;
             Vector2 prev = root;
@@ -595,7 +617,7 @@ namespace RainWorldReplica
             Vector2 firstCur = Vector2.Lerp(chain[0].lastPos, chain[0].pos, timeStacker);
             Vector2 rootDir = firstCur - root;
             if (rootDir.sqrMagnitude < 0.0001f) rootDir = Vector2.right;
-            Vector2 rootPerp = new Vector2(-rootDir.y, rootDir.x).normalized * (4.0f * widthScale);
+            Vector2 rootPerp = new Vector2(-rootDir.y, rootDir.x).normalized * (11.0f * widthScale);
             verts[0] = root + rootPerp;
             verts[1] = root - rootPerp;
             cols[0] = sparCol;
@@ -610,8 +632,8 @@ namespace RainWorldReplica
 
                 float t = (float)(i + 1) / segCount;
                 float hw = ((t < 0.45f)
-                    ? Mathf.Lerp(4.0f, 5.2f, Smooth(t / 0.45f))
-                    : Mathf.Lerp(5.2f, 2.4f, Smooth((t - 0.45f) / 0.55f))) * widthScale;
+                    ? Mathf.Lerp(11.0f, 14.5f, Smooth(t / 0.45f))
+                    : Mathf.Lerp(14.5f, 6.5f, Smooth((t - 0.45f) / 0.55f))) * widthScale;
 
                 int vIdx = (i + 1) * 2;
                 verts[vIdx] = cur + perp * hw;
@@ -621,13 +643,14 @@ namespace RainWorldReplica
                 prev = cur;
             }
 
+            ScaleVisualVertices(verts, visualAnchor);
             mesh.vertices = verts;
             mesh.colors = cols;
             mesh.RecalculateBounds();
         }
 
         private static void RebuildChainRibbon(Vector2 root, TailSegment[] chain, Mesh mesh, Vector3[] verts, Color[] cols,
-            float startHalfW, float endHalfW, Color startCol, Color endCol, float timeStacker)
+            float startHalfW, float endHalfW, Color startCol, Color endCol, float timeStacker, Vector2 visualAnchor)
         {
             int segCount = chain.Length;
             Vector2 prev = root;
@@ -660,6 +683,7 @@ namespace RainWorldReplica
                 prev = cur;
             }
 
+            ScaleVisualVertices(verts, visualAnchor);
             mesh.vertices = verts;
             mesh.colors = cols;
             mesh.RecalculateBounds();
@@ -667,7 +691,7 @@ namespace RainWorldReplica
 
         private Vector2 GetWingPoint(int w, float t, float timeStacker)
         {
-            Vector2 shoulder = Vector2.Lerp(v.Body.lastPos, v.Body.pos, timeStacker) + new Vector2((w == 0 ? -1f : 1f) * Mathf.Lerp(16f, 9f, v.tightSpaceAmount), 6f);
+            Vector2 shoulder = Vector2.Lerp(v.Body.lastPos, v.Body.pos, timeStacker) + new Vector2((w == 0 ? -1f : 1f) * Mathf.Lerp(48f, 26f, v.tightSpaceAmount), 18f);
             float total = t * WingSegs;
             int idx = Mathf.Clamp(Mathf.FloorToInt(total), 0, WingSegs - 1);
             float frac = total - idx;
@@ -679,7 +703,7 @@ namespace RainWorldReplica
 
         private Vector2 GetWingTangent(int w, float t)
         {
-            Vector2 shoulder = v.Body.pos + new Vector2((w == 0 ? -1f : 1f) * Mathf.Lerp(16f, 9f, v.tightSpaceAmount), 6f);
+            Vector2 shoulder = v.Body.pos + new Vector2((w == 0 ? -1f : 1f) * Mathf.Lerp(48f, 26f, v.tightSpaceAmount), 18f);
             float total = t * WingSegs;
             int idx = Mathf.Clamp(Mathf.FloorToInt(total), 0, WingSegs - 1);
 
@@ -702,44 +726,45 @@ namespace RainWorldReplica
             Sprite circ = CreateCircleSprite(32);
             Sprite tuskSp = CreateOrganicTuskSprite(32);
 
-            shadowTr = MakePart("VultureShadow", organicBodySp, new Color(0, 0, 0, 0.4f), new Vector3(130f, 60f, 1f), -70, out shadowSR);
+            shadowTr = MakePart("VultureShadow", organicBodySp, new Color(0, 0, 0, 0.4f), new Vector3(390f, 180f, 1f), -70, out shadowSR);
 
             for (int i = 0; i < bodyLobes.Length; i++)
                 bodyLobes[i] = MakePart("VultureLobe" + i, CreateOrganicLumpSprite(48, i * 3 + 2), bodyCol, Vector3.one, i == 4 ? 5 : 2, out _);
 
-            headTr = MakePart("VultureHead", organicHeadSp, bodyCol, new Vector3(17f, 15f, 1f), 4, out _);
-            maskTr = MakePart("VultureMask", maskSp, maskBone, new Vector3(24f, 20f, 1f), 6, out maskSR);
-            jawTr = MakePart("VultureJaw", CreateOrganicLumpSprite(32, 11), bodyCol, new Vector3(14f, 6.0f, 1f), 3, out _);
-            eyeTr = MakePart("VultureEye", circ, eyeGreen, new Vector3(3.4f, 3.4f, 1f), 7, out _);
-            tuskTopTr = MakePart("VultureTuskT", tuskSp, maskBone, new Vector3(3.0f, 9f, 1f), 5, out _);
-            tuskBotTr = MakePart("VultureTuskB", tuskSp, maskBone, new Vector3(3.0f, 9f, 1f), 5, out _);
+            headTr = MakePart("VultureHead", organicHeadSp, bodyCol, new Vector3(51f, 45f, 1f), 4, out _);
+            maskTr = MakePart("VultureMask", maskSp, maskBone, new Vector3(72f, 60f, 1f), 6, out maskSR);
+            jawTr = MakePart("VultureJaw", CreateOrganicLumpSprite(32, 11), bodyCol, new Vector3(42f, 18f, 1f), 3, out _);
+            eyeTr = MakePart("VultureEye", circ, eyeGreen, new Vector3(10.2f, 10.2f, 1f), 7, out _);
+            tuskTopTr = MakePart("VultureTuskT", tuskSp, maskBone, new Vector3(9f, 27f, 1f), 5, out _);
+            tuskBotTr = MakePart("VultureTuskB", tuskSp, maskBone, new Vector3(9f, 27f, 1f), 5, out _);
 
-            jetLTr = MakePart("VultureCowlL", cowlSp, cowlDarkGreen, new Vector3(-26f, 26f, 1f), 4, out _);
-            jetRTr = MakePart("VultureCowlR", cowlSp, cowlDarkGreen, new Vector3(26f, 26f, 1f), 4, out _);
+            jetLTr = MakePart("VultureCowlL", cowlSp, cowlDarkGreen, new Vector3(-78f, 78f, 1f), 4, out _);
+            jetRTr = MakePart("VultureCowlR", cowlSp, cowlDarkGreen, new Vector3(78f, 78f, 1f), 4, out _);
 
             for (int s = 0; s < NeckSegs; s++)
-                neckChain[s] = new TailSegment(v.Body.pos, 3.5f, 7.2f) { airFriction = 0.82f };
+                neckChain[s] = new TailSegment(v.Body.pos, 10.5f, 21.6f) { airFriction = 0.82f };
             neckMesh = CreateRibbonMesh("VultureNeckMesh", -0.82f, 3, NeckSegs + 1, out neckVerts, out neckCols);
 
             for (int w = 0; w < 2; w++)
             {
                 wingChains[w] = new TailSegment[WingSegs];
                 for (int s = 0; s < WingSegs; s++)
-                    wingChains[w][s] = new TailSegment(v.Body.pos, 3f, WingSegLen) { airFriction = 0.84f };
+                    wingChains[w][s] = new TailSegment(v.Body.pos, 9f, WingSegLen) { airFriction = 0.84f };
                 wingMeshes[w] = CreateRibbonMesh("VultureWingMesh" + w, w == 0 ? -0.72f : -0.84f, 1, WingSegs + 1, out wingVerts[w], out wingCols[w]);
 
                 for (int f = 0; f < FeathersPerWing; f++)
                 {
                     float t = (float)f / (FeathersPerWing - 1);
-                    float fLen = t < 0.65f ? Mathf.Lerp(22f, 30f, t / 0.65f) : Mathf.Lerp(32f, 42f, (t - 0.65f) / 0.35f);
+                    // 3.5x scale: gradually increases from 55f near torso up to 165f at the wingtip
+                    float fLen = Mathf.Lerp(55f, 165f, Mathf.Pow(t, 0.85f));
                     ribbons[w, f] = new FeatherRibbon
                     {
                         pos = new Vector2[FeatherNodes],
                         lastPos = new Vector2[FeatherNodes],
                         vel = new Vector2[FeatherNodes],
                         length = fLen,
-                        baseHalfWidth = Mathf.Lerp(2.1f, 2.6f, t),
-                        sparFrac = Mathf.Lerp(0.22f, 0.99f, t)
+                        baseHalfWidth = Mathf.Lerp(6.5f, 9.2f, t),
+                        sparFrac = Mathf.Lerp(0.12f, 0.99f, t)
                     };
                 }
                 wingFeatherMeshes[w] = CreateFeatherRibbonBatchMesh("VultureFeathersMesh" + w, w == 0 ? -0.73f : -0.85f, 0, out featherVerts[w], out featherCols[w]);
@@ -747,7 +772,7 @@ namespace RainWorldReplica
                 int segCount = AppendageSegCounts[w];
                 appChains[w] = new TailSegment[segCount];
                 for (int s = 0; s < segCount; s++)
-                    appChains[w][s] = new TailSegment(v.Body.pos, 2.5f, AppendageSegLen) { airFriction = 0.86f };
+                    appChains[w][s] = new TailSegment(v.Body.pos, 7.5f, AppendageSegLen) { airFriction = 0.86f };
                 appMeshes[w] = CreateRibbonMesh("VultureAppendageMesh" + w, w == 0 ? -0.76f : -0.79f, 2, segCount + 1, out appVerts[w], out appCols[w]);
             }
 
@@ -826,7 +851,7 @@ namespace RainWorldReplica
         {
             GameObject go = new GameObject(n);
             go.transform.SetParent(transform);
-            go.transform.localScale = scale;
+            go.transform.localScale = new Vector3(scale.x * OverallVisualScale, scale.y * OverallVisualScale, scale.z);
             sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = s;
             sr.color = c;
@@ -845,6 +870,18 @@ namespace RainWorldReplica
         }
 
         private static float Smooth(float t) { t = Mathf.Clamp01(t); return t * t * (3f - 2f * t); }
+
+        private static Vector2 ScaleVisualPoint(Vector2 point, Vector2 anchor) =>
+            anchor + (point - anchor) * OverallVisualScale;
+
+        private static void ScaleVisualVertices(Vector3[] vertices, Vector2 anchor)
+        {
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                vertices[i].x = anchor.x + (vertices[i].x - anchor.x) * OverallVisualScale;
+                vertices[i].y = anchor.y + (vertices[i].y - anchor.y) * OverallVisualScale;
+            }
+        }
 
         private Sprite CreateOrganicLumpSprite(int size, int seed)
         {
@@ -892,12 +929,10 @@ namespace RainWorldReplica
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             float aa = 1.5f / size;
             for (int y = 0; y < size; y++)
-            {
-                float ny = (y + 0.5f) / size;
                 for (int x = 0; x < size; x++)
                 {
                     float nx = (x + 0.5f) / size;
-
+                    float ny = (y + 0.5f) / size;
                     float leftX = Mathf.Lerp(0.14f, 0.10f, ny);
                     float step = Smooth((0.68f - ny) / 0.24f);
                     float rightX = Mathf.Lerp(0.32f, 0.88f, step) - Mathf.Max(0f, 0.34f - ny) * 0.25f;
@@ -914,7 +949,6 @@ namespace RainWorldReplica
                     float shade = Mathf.Lerp(0.86f, 1.06f, ny) * Mathf.Lerp(0.90f, 1.02f, nx);
                     tex.SetPixel(x, y, new Color(shade, shade, shade, a));
                 }
-            }
             return RegisterSprite(tex, new Vector2(0.25f, 0.45f));
         }
 
@@ -923,11 +957,10 @@ namespace RainWorldReplica
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             float aa = 1.35f / size;
             for (int y = 0; y < size; y++)
-            {
-                float ny = (y + 0.5f) / size;
                 for (int x = 0; x < size; x++)
                 {
                     float nx = (x + 0.5f) / size;
+                    float ny = (y + 0.5f) / size;
                     float d = 1f;
 
                     float cragNoise = (Mathf.PerlinNoise(nx * 10f, ny * 10f) - 0.5f) * 0.06f;
@@ -957,7 +990,6 @@ namespace RainWorldReplica
                     float shade = Mathf.Lerp(0.78f, 1.0f, ny) * (nx < 0.22f ? 0.85f : 1.0f);
                     tex.SetPixel(x, y, new Color(shade, shade, shade, a));
                 }
-            }
             return RegisterSprite(tex, new Vector2(0.42f, 0.52f));
         }
 
@@ -966,17 +998,15 @@ namespace RainWorldReplica
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             float aa = 1.4f / size;
             for (int y = 0; y < size; y++)
-            {
-                float ny = (y + 0.5f) / size;
-                float curve = Mathf.Sin(ny * Mathf.PI) * 0.12f;
-                float halfW = (1f - ny) * 0.24f;
                 for (int x = 0; x < size; x++)
                 {
+                    float ny = (y + 0.5f) / size;
+                    float curve = Mathf.Sin(ny * Mathf.PI) * 0.12f;
+                    float halfW = (1f - ny) * 0.24f;
                     float nx = Mathf.Abs((x + 0.5f) / size - (0.5f + curve));
                     float d = Mathf.Max(nx - halfW, Mathf.Max(-ny, ny - 1f));
                     tex.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(0.5f - d / aa)));
                 }
-            }
             return RegisterSprite(tex, new Vector2(0.5f, 0.1f));
         }
 

@@ -22,10 +22,13 @@ namespace RainWorldReplica
         private float[][] nodeWidthJitter;
         private Material tentacleMat;
 
+        // Double-circle leg pustules: outer dark ring + inner lighter glowing core
         private struct CystBump
         {
-            public Transform tr;
-            public SpriteRenderer sr;
+            public Transform outerTr;
+            public SpriteRenderer outerSR;
+            public Transform innerTr;
+            public SpriteRenderer innerSR;
             public int nodeIdx;
             public float size;
             public float phase;
@@ -33,7 +36,7 @@ namespace RainWorldReplica
             public bool bright;
         }
         private CystBump[,] tentCysts;
-        private const int CystsPerTentacle = 14;
+        private const int CystsPerTentacle = 18;
 
         private struct SoundParticle
         {
@@ -121,19 +124,19 @@ namespace RainWorldReplica
                 ? new Color(0.04f, 0.08f, 0.25f, 1f)
                 : Color.Lerp(rotBlue, rotBrightBlue, alertGlow * 0.7f + Mathf.Sin(pulsePhase) * 0.15f);
 
-            // Asymmetric, unevenly sized main cores
+            // Dynamically sized core nodes (3 to 8)
             for (int i = 0; i < dll.cores.Length; i++)
             {
                 BodyChunk c = dll.cores[i];
                 Vector2 p = Vector2.Lerp(c.lastPos, c.pos, timeStacker);
-                float breath = Mathf.Sin(pulsePhase + i * 1.3f) * 1.1f;
+                float breath = Mathf.Sin(pulsePhase + i * 1.3f) * (1.1f * dll.sizeScale);
                 float d = c.rad * 2.15f + breath;
 
                 coreTrs[i].position = new Vector3(p.x, p.y, -0.88f - i * 0.01f);
                 coreTrs[i].localScale = new Vector3(d, d, 1f);
 
                 float xSize = c.rad * (deaf ? 0.55f : (1.28f + alertGlow * 0.22f));
-                float xThick = deaf ? 0.8f : (i == 0 ? 2.3f : 1.7f);
+                float xThick = deaf ? 0.8f : (i == 0 ? 2.4f : 1.7f);
                 float xAngle = i * 27f + Mathf.Sin(pulsePhase * 0.25f + i) * 6f;
 
                 crossA[i].position = new Vector3(p.x, p.y, -0.96f);
@@ -148,7 +151,7 @@ namespace RainWorldReplica
                 crossBSR[i].enabled = !deaf;
             }
 
-            // Smoothly pulsing organic sub-cysts across the core mass (no per-frame random jitter)
+            // Organic wobbly sub-cysts clustered across the irregular torso
             for (int k = 0; k < subCystTrs.Length; k++)
             {
                 int cIdx = k % dll.cores.Length;
@@ -159,7 +162,7 @@ namespace RainWorldReplica
                 subCystTrs[k].localScale = new Vector3(s, s * subCystAspects[k], 1f);
             }
 
-            // Thinner, stretch-reactive tentacles with per-node organic thickness randomness
+            // Thinner tentacles with elastic stretch-thinning and end-flaring profile
             for (int t = 0; t < dll.tentacles.Length; t++)
             {
                 DLLTentacle tent = dll.tentacles[t];
@@ -170,9 +173,8 @@ namespace RainWorldReplica
                 bool grabbing = tent.mode == TentacleMode.PullPrey || tent.mode == TentacleMode.ReachPrey;
                 Color tipCol = stunned ? new Color(0.04f, 0.06f, 0.16f, 1f) : (grabbing ? rotBrightBlue : rotBlue);
 
-                // Rubber-like elastic thinning as the leg stretches outward
                 float stretchThin = Mathf.Sqrt(tent.baseSegLen / Mathf.Max(0.1f, tent.currentSegLen));
-                float legWidthScale = tent.thicknessScale * Mathf.Clamp(stretchThin, 0.58f, 1.20f);
+                float legWidthScale = tent.thicknessScale * Mathf.Clamp(stretchThin, 0.58f, 1.20f) * dll.sizeScale;
 
                 Vector2[] tangents = tentTangents[t];
                 Vector2[] normals = tentNormals[t];
@@ -191,9 +193,13 @@ namespace RainWorldReplica
                     tangents[n] = tang;
                     normals[n] = perp;
 
-                    // Thinner tapered profile (5.0 -> 1.75 base * per-tentacle & per-node randomness)
+                    // Slender middle section (5.0 -> 1.75) flaring out slightly at the tip (up to 2.4) to anchor the cyst cluster
                     float frac = (float)n / (nCount - 1);
-                    float halfWidth = Mathf.Lerp(5.0f, 1.75f, frac) * legWidthScale * wJitter[n];
+                    float baseHW = frac < 0.82f
+                        ? Mathf.Lerp(5.0f, 1.75f, frac / 0.82f)
+                        : Mathf.Lerp(1.75f, 2.45f, (frac - 0.82f) / 0.18f);
+
+                    float halfWidth = baseHW * legWidthScale * wJitter[n];
                     tentVerts[t][n * 2] = np + perp * halfWidth;
                     tentVerts[t][n * 2 + 1] = np - perp * halfWidth;
 
@@ -206,7 +212,7 @@ namespace RainWorldReplica
                 tentacleMeshes[t].colors = tentColors[t];
                 tentacleMeshes[t].RecalculateBounds();
 
-                // Asynchronous randomized cyst bumps clustered along the tentacles
+                // Double-circle leg pustules: outer dark ring + inner lighter glowing core, heavily clustered near the tips
                 for (int b = 0; b < CystsPerTentacle; b++)
                 {
                     CystBump cb = tentCysts[t, b];
@@ -215,11 +221,15 @@ namespace RainWorldReplica
                     Vector2 bp = nodeP + tangents[nIdx] * cb.offset.x + normals[nIdx] * cb.offset.y;
 
                     float glowPulse = 1f + Mathf.Sin(pulsePhase * 1.4f + cb.phase) * 0.18f;
-                    cb.tr.position = new Vector3(bp.x, bp.y, -0.84f);
-                    cb.tr.localScale = new Vector3(cb.size * glowPulse, cb.size * glowPulse * 0.92f, 1f);
-                    cb.sr.color = stunned
-                        ? new Color(0.05f, 0.08f, 0.22f, 1f)
-                        : (cb.bright ? (grabbing ? rotBrightBlue : rotBlue) : rotDarkBlue);
+                    cb.outerTr.position = new Vector3(bp.x, bp.y, -0.84f);
+                    cb.outerTr.localScale = new Vector3(cb.size * glowPulse, cb.size * glowPulse * 0.94f, 1f);
+
+                    Color outerCol = stunned ? new Color(0.04f, 0.06f, 0.16f, 1f) : rotDarkBlue;
+                    Color innerCol = stunned ? new Color(0.06f, 0.09f, 0.24f, 1f)
+                                             : (cb.bright ? (grabbing ? Color.white : rotBrightBlue) : rotBlue);
+
+                    cb.outerSR.color = outerCol;
+                    cb.innerSR.color = innerCol;
                 }
             }
 
@@ -253,23 +263,28 @@ namespace RainWorldReplica
 
         private void CreateGraphics()
         {
-            Sprite circle = CreateCircleSprite(48);
+            // Organic multi-harmonic wobbly circle sprites (no perfect circles anywhere)
+            Sprite coreIrreg = CreateIrregularBlobSprite(48, 1, 0.11f);
+            Sprite cystOuterIrreg = CreateIrregularBlobSprite(32, 7, 0.12f);
+            Sprite cystInnerIrreg = CreateIrregularBlobSprite(24, 13, 0.09f);
             Sprite blade = CreateBladeSprite(32);
 
-            coreTrs = new Transform[dll.cores.Length];
-            crossA = new Transform[dll.cores.Length];
-            crossB = new Transform[dll.cores.Length];
-            crossASR = new SpriteRenderer[dll.cores.Length];
-            crossBSR = new SpriteRenderer[dll.cores.Length];
+            int cCount = dll.cores.Length;
+            coreTrs = new Transform[cCount];
+            crossA = new Transform[cCount];
+            crossB = new Transform[cCount];
+            crossASR = new SpriteRenderer[cCount];
+            crossBSR = new SpriteRenderer[cCount];
 
-            for (int i = 0; i < dll.cores.Length; i++)
+            for (int i = 0; i < cCount; i++)
             {
-                coreTrs[i] = MakePart("DLLCore" + i, circle, coreBlack, 2, out _);
+                coreTrs[i] = MakePart("DLLCore" + i, coreIrreg, coreBlack, 2, out _);
                 crossA[i] = MakePart("DLLCrossA" + i, blade, rotBlue, 3, out crossASR[i]);
                 crossB[i] = MakePart("DLLCrossB" + i, blade, rotBlue, 3, out crossBSR[i]);
             }
 
-            int subCount = 12;
+            // Torso sub-cysts scale with core count and creature size
+            int subCount = Mathf.Clamp(Mathf.RoundToInt(cCount * 2.8f), 8, 22);
             subCystTrs = new Transform[subCount];
             subCystLocalOffsets = new Vector2[subCount];
             subCystSizes = new float[subCount];
@@ -278,10 +293,10 @@ namespace RainWorldReplica
             subCystSpeeds = new float[subCount];
             for (int k = 0; k < subCount; k++)
             {
-                subCystTrs[k] = MakePart("DLLSubCyst" + k, circle, coreBlack, 2, out _);
-                subCystLocalOffsets[k] = new Vector2(Random.Range(-18f, 18f), Random.Range(-18f, 18f));
-                subCystSizes[k] = Random.Range(12f, 25f);
-                subCystAspects[k] = Random.Range(0.84f, 1.16f);
+                subCystTrs[k] = MakePart("DLLSubCyst" + k, coreIrreg, coreBlack, 2, out _);
+                subCystLocalOffsets[k] = new Vector2(Random.Range(-20f, 20f), Random.Range(-20f, 20f)) * dll.sizeScale;
+                subCystSizes[k] = Random.Range(10f, 26f) * dll.sizeScale;
+                subCystAspects[k] = Random.Range(0.82f, 1.18f);
                 subCystPhases[k] = Random.Range(0f, Mathf.PI * 2f);
                 subCystSpeeds[k] = Random.Range(1.1f, 2.0f);
             }
@@ -305,7 +320,7 @@ namespace RainWorldReplica
                 tentNormals[t] = new Vector2[nCount];
                 nodeWidthJitter[t] = new float[nCount];
                 for (int n = 0; n < nCount; n++)
-                    nodeWidthJitter[t][n] = Random.Range(0.78f, 1.24f);
+                    nodeWidthJitter[t][n] = Random.Range(0.80f, 1.22f);
 
                 GameObject go = new GameObject("DLLTentacle" + t);
                 go.transform.SetParent(transform);
@@ -335,21 +350,46 @@ namespace RainWorldReplica
                 tentacleMeshes[t] = m;
 
                 float tScale = dll.tentacles[t].thicknessScale;
+
+                // Create double-circle cysts, heavily clustered at the outer ends
                 for (int b = 0; b < CystsPerTentacle; b++)
                 {
-                    Transform tr = MakePart($"DLLCyst_{t}_{b}", circle, rotBlue, 1, out SpriteRenderer sr);
-                    Vector2 off = new Vector2(Random.Range(-4.2f, 4.2f), Random.Range(-3.6f, 3.6f) * tScale);
-                    int nodeIdx = Mathf.Clamp(Mathf.RoundToInt(Random.Range(1.5f, nCount - 1f)), 0, nCount - 1);
-                    float unevenSize = Random.Range(2.8f, 8.2f) * Mathf.Lerp(0.85f, 1.15f, tScale);
+                    // ~80% clustered on the outer 32% of the leg, 20% scattered along mid-body
+                    bool isTipCluster = Random.value < 0.80f;
+                    int nodeIdx;
+                    if (isTipCluster)
+                        nodeIdx = Mathf.Clamp(Mathf.RoundToInt(Mathf.Lerp(nCount * 0.68f, nCount - 1f, Mathf.Pow(Random.value, 0.75f))), 0, nCount - 1);
+                    else
+                        nodeIdx = Mathf.Clamp(Mathf.RoundToInt(Random.Range(nCount * 0.18f, nCount * 0.68f)), 0, nCount - 1);
+
+                    // Tip clusters are much larger swollen nodules
+                    float unevenSize = (isTipCluster ? Random.Range(8.5f, 16.5f) : Random.Range(3.2f, 6.5f)) * dll.sizeScale;
+                    Vector2 off = new Vector2(Random.Range(-4.5f, 4.5f), Random.Range(-3.8f, 3.8f) * tScale) * dll.sizeScale;
+
+                    // Outer darker circle
+                    Transform outerTr = MakePart($"DLLCyst_O_{t}_{b}", cystOuterIrreg, rotDarkBlue, 1, out SpriteRenderer outerSR);
+
+                    // Inner lighter circle (child of outer, automatically scales and tracks)
+                    GameObject inGo = new GameObject($"DLLCyst_I_{t}_{b}");
+                    inGo.transform.SetParent(outerTr);
+                    inGo.transform.localPosition = new Vector3(0f, 0f, -0.01f);
+                    inGo.transform.localScale = Vector3.one * Random.Range(0.48f, 0.58f);
+                    SpriteRenderer inSR = inGo.AddComponent<SpriteRenderer>();
+                    inSR.sprite = cystInnerIrreg;
+                    inSR.color = rotBrightBlue;
+                    inSR.sortingOrder = 2;
+
                     tentCysts[t, b] = new CystBump
                     {
-                        tr = tr,
-                        sr = sr,
+                        outerTr = outerTr,
+                        outerSR = outerSR,
+                        innerTr = inGo.transform,
+                        innerSR = inSR,
                         nodeIdx = nodeIdx,
                         size = unevenSize,
                         phase = Random.Range(0f, Mathf.PI * 2f),
                         offset = off,
-                        bright = Random.value > 0.38f
+                        bright = Random.value > 0.35f
                     };
                 }
             }
@@ -357,7 +397,7 @@ namespace RainWorldReplica
             particles = new SoundParticle[36];
             for (int i = 0; i < particles.Length; i++)
             {
-                Transform tr = MakePart("DLLSoundP" + i, circle, rotBrightBlue, 4, out SpriteRenderer sr);
+                Transform tr = MakePart("DLLSoundP" + i, coreIrreg, rotBrightBlue, 4, out SpriteRenderer sr);
                 particles[i] = new SoundParticle { tr = tr, sr = sr, life = 0f, maxLife = 18f };
                 tr.gameObject.SetActive(false);
             }
@@ -377,6 +417,7 @@ namespace RainWorldReplica
         private Sprite RegisterSprite(Texture2D tex)
         {
             tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
             tex.Apply();
             createdTextures.Add(tex);
             Sprite s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), tex.width);
@@ -384,13 +425,31 @@ namespace RainWorldReplica
             return s;
         }
 
-        private Sprite CreateCircleSprite(int size)
+        // Procedural multi-harmonic irregular blob (guarantees zero perfect circles)
+        private Sprite CreateIrregularBlobSprite(int size, int seed, float wobbleStrength = 0.10f)
         {
             Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            float r = size * 0.5f;
+            float r = size * 0.44f;
+            float c = size * 0.5f;
+            float aa = 1.35f;
+
             for (int y = 0; y < size; y++)
+            {
+                float dy = y + 0.5f - c;
                 for (int x = 0; x < size; x++)
-                    tex.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01((r - Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(r, r))) * 0.9f)));
+                {
+                    float dx = x + 0.5f - c;
+                    float ang = Mathf.Atan2(dy, dx);
+                    float wobble = Mathf.Sin(ang * 3f + seed) * 0.07f
+                                 + Mathf.Cos(ang * 5f - seed * 1.4f) * 0.05f
+                                 + Mathf.Sin(ang * 7f + seed * 2.1f) * 0.03f;
+
+                    float edge = r * (1f + wobble * (wobbleStrength / 0.10f));
+                    float d = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = Mathf.Clamp01((edge - d) / aa);
+                    tex.SetPixel(x, y, new Color(1, 1, 1, a));
+                }
+            }
             return RegisterSprite(tex);
         }
 

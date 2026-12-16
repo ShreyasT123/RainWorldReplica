@@ -8,9 +8,9 @@ namespace RainWorldReplica
     public class RWGameManager : MonoBehaviour
     {
         private const float TickDuration = 1f / 40f;
-        private const float MapMaxWidth = 320f;
+        private const float MapMaxWidth = 520f;
         private const float MapLeft = 12f;
-        private const float MapTop = 166f;
+        private const float MapTop = 12f;
 
         private DemoLevel currentLevel = DemoLevel.ConnectedWorld;
         private RWRoom room;
@@ -440,29 +440,6 @@ namespace RainWorldReplica
 
         private void OnGUI()
         {
-            float tileX = player.Head.pos.x / RWRoom.TileSize;
-            string regionName = tileX < 72f * RWRoom.WorldScale
-                ? "Shoreline — Looks to the Moon's Shrine"
-                : (tileX < 180f * RWRoom.WorldScale ? "Sky Islands & Leviathan Deep Basin" : "Metropolis Colossus Towers");
-
-            GUI.Box(new Rect(12, 12, 650, 146), $"Rain World Seamless World — {regionName}");
-
-            string extra = moon != null && moon.heldNeuron != null
-                ? " | Holding Neuron! [F] Eat  [X] Release"
-                : (player.superLaunchJump > 0 ? $" | Pounce: {Mathf.RoundToInt(player.superLaunchJump / 15f * 100f)}%" : "");
-            GUI.Label(new Rect(22, 36, 630, 22), $"Slugcat: {player.bodyMode} | {player.animation} | Glow: {player.hasNeuronGlow}{extra}");
-
-            int aliveLizards = 0;
-            for (int i = 0; i < lizards.Count; i++) if (!lizards[i].consumed) aliveLizards++;
-            string dllTxt = dll != null ? $"DLL: {dll.aiState} | " : "";
-            string levTxt = leviathan != null ? $"Leviathan: {leviathan.state} | " : "";
-            string vultTxt = vulture != null ? $"Vulture: {vulture.aiState} | " : "";
-            GUI.Label(new Rect(22, 58, 630, 22), $"{levTxt}{dllTxt}{vultTxt}Lizards: {aliveLizards}/{lizards.Count}");
-
-            GUI.Label(new Rect(22, 82, 630, 66),
-                "Move: Arrows/WASD | Jump/Pounce: Z/Space/K | Grab/Throw: X/J/E | Reset: R\n" +
-                "Explore Left -> Right seamlessly: Moon's Shrine  ->  Sky Islands & Leviathan Pool  ->  Metropolis");
-
             DrawRoomMap();
 
             if (moon != null && !string.IsNullOrEmpty(moon.currentDialogue))
