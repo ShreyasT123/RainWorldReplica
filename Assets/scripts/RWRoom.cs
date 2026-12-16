@@ -1899,6 +1899,14 @@ namespace RainWorldReplica
                 tiles[x, 21].horizontalPole = true;
             }
 
+            // Vertical access rod through the divider, connecting the lower chamber
+            // to the shortcut pipe so the player can climb up into the industrial side.
+            for (int y = 16; y <= 21; y++)
+            {
+                tiles[76, y].type = TileType.Air;
+                tiles[76, y].verticalPole = true;
+            }
+
             // =========================================================================
             // ROOM 2: TOP OF INDUSTRIAL COMPLEX (x = 80..248, y = 3..68)
             // =========================================================================
