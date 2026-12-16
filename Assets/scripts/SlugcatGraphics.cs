@@ -9,6 +9,7 @@ namespace RainWorldReplica
         public Color eyeColor = new Color(0.07f, 0.07f, 0.09f, 1f);
 
         private SlugcatPlayer player;
+        private RWLifeBar lifeBar;
         private TailSegment[] tail;
         private readonly Vector2[] bodyPoints = new Vector2[8];
         private readonly float[] bodyRadii = new float[8];
@@ -50,6 +51,8 @@ namespace RainWorldReplica
         public void Init(SlugcatPlayer player)
         {
             this.player = player;
+            lifeBar = gameObject.AddComponent<RWLifeBar>();
+            lifeBar.Init(player);
 
             tail = new TailSegment[5];
             float[] radii = { 5.2f, 4.2f, 3.2f, 2.2f, 1.0f };
@@ -153,6 +156,7 @@ namespace RainWorldReplica
 
         public void DrawSprites(float timeStacker)
         {
+            if (lifeBar != null) lifeBar.DrawBar();
             if (player.consumedByHazard)
             {
                 if (gameObject.activeSelf) gameObject.SetActive(false);

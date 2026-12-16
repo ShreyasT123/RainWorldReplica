@@ -124,16 +124,12 @@ namespace RainWorldReplica
 
     // ==================== EXTENSIBLE BASE LIZARD CLASS ====================
 
-    public class Lizard
+    public class Lizard : RWCreature
     {
-        public RWRoom room;
         public LizardSpecies species;
         public LizardPersonality personality;
         public int lizardID;
-        public bool consumed;
-        public float health;
 
-        public BodyChunk[] bodyChunks;
         public BodyChunkConnection connHeadBody;
         public BodyChunkConnection connBodyHips;
         public BodyChunkConnection connHeadHips;
@@ -146,10 +142,9 @@ namespace RainWorldReplica
         public int stateTimer;
         public float jawOpen;
         public float aggressionFlare;
-        public float excitement;
-        public int stunTimer;
         public int biteTimer;
         public int biteCooldown;
+        private int lastFootstepBeat;
         public int jumpCooldown;
         public int idleWaitTimer;
         public int escapeCooldown;
@@ -174,14 +169,6 @@ namespace RainWorldReplica
         public Lizard grabbedLizard;
         protected SlugcatPlayer cachedPlayer;
         public bool holdingPlayer => grabbedChunk != null && cachedPlayer != null && (grabbedChunk == cachedPlayer.Head || grabbedChunk == cachedPlayer.Hips);
-
-        public int armorFlashTimer;
-        public bool lastHitWasArmor;
-        public bool dustEventTrigger;
-        public Vector2 dustEventPos;
-        public bool noiseTrigger;
-        public Vector2 noisePos;
-        public float noiseStrength;
 
         // Species state fields
         public static readonly List<Lizard> AllYellowLizards = new List<Lizard>();
@@ -246,6 +233,40 @@ namespace RainWorldReplica
         public BodyChunk Body => bodyChunks[1];
         public BodyChunk Hips => bodyChunks[2];
 
+        public override float FoodChainTier
+        {
+            get
+            {
+                switch (species)
+                {
+                    case LizardSpecies.Green: return RWFoodChain.TierGreenLizard;
+                    case LizardSpecies.Pink: return RWFoodChain.TierPinkLizard;
+                    case LizardSpecies.Yellow: return RWFoodChain.TierYellowLizard;
+                    case LizardSpecies.Cyan: return RWFoodChain.TierCyanLizard;
+                    case LizardSpecies.White: return RWFoodChain.TierWhiteLizard;
+                    case LizardSpecies.Red: return RWFoodChain.TierRedLizard;
+                    default: return RWFoodChain.TierBlueLizard;
+                }
+            }
+        }
+
+        public override Color LifeBarColor
+        {
+            get
+            {
+                switch (species)
+                {
+                    case LizardSpecies.Green: return new Color(0.25f, 0.85f, 0.30f, 1f);
+                    case LizardSpecies.Pink: return new Color(0.90f, 0.25f, 0.90f, 1f);
+                    case LizardSpecies.Yellow: return new Color(1f, 0.72f, 0.12f, 1f);
+                    case LizardSpecies.Cyan: return new Color(0.12f, 0.90f, 0.95f, 1f);
+                    case LizardSpecies.White: return new Color(0.90f, 0.92f, 0.90f, 1f);
+                    case LizardSpecies.Red: return new Color(0.92f, 0.20f, 0.18f, 1f);
+                    default: return new Color(0.38f, 0.56f, 0.92f, 1f);
+                }
+            }
+        }
+
         // ---------- Extensible Virtual Species Properties ----------
         public virtual float MaxHealth => 2.5f;
         public virtual float SpeciesMassScale => 1.0f;
@@ -289,12 +310,13 @@ namespace RainWorldReplica
         }
 
         public Lizard(RWRoom room, Vector2 spawnPos, LizardSpecies species, int patrolOffset = 0)
+            : base(room, patrolOffset)
         {
-            this.room = room;
             this.species = species;
             this.lizardID = patrolOffset;
             this.personality = LizardPersonality.Generate(patrolOffset);
-            this.health = MaxHealth;
+            maxHealth = MaxHealth;
+            health = maxHealth;
 
             bodyChunks = new BodyChunk[3];
             float rScale = BodyRadiusScale;
@@ -307,6 +329,7 @@ namespace RainWorldReplica
             connHeadBody = new BodyChunkConnection(Head, Body, NormalSegmentDist, ConnectionType.PullAndPush, 0.88f, 0.5f);
             connBodyHips = new BodyChunkConnection(Body, Hips, NormalSegmentDist, ConnectionType.PullAndPush, 0.88f, 0.5f);
             connHeadHips = new BodyChunkConnection(Head, Hips, NormalHeadHipsPush, ConnectionType.Push, 0.52f, 0.5f);
+            connections = new[] { connHeadBody, connBodyHips, connHeadHips };
 
             limbs = new LizardLimb[4];
             limbs[0] = new LizardLimb(0, true, -1f, LimbReach, Body.pos + new Vector2(0, -10));
@@ -349,7 +372,10 @@ namespace RainWorldReplica
         public virtual void Reset(Vector2 spawnPos, LizardSpecies newSpecies, int patrolOffset = 0)
         {
             species = newSpecies;
+            maxHealth = MaxHealth;
+            ResetBase(spawnPos);
             lizardID = patrolOffset;
+            creatureID = patrolOffset;
             personality = LizardPersonality.Generate(patrolOffset);
             consumed = false;
             health = MaxHealth;
@@ -367,6 +393,7 @@ namespace RainWorldReplica
             connBodyHips.distance = NormalSegmentDist;
             connHeadHips.distance = NormalHeadHipsPush;
             connHeadHips.elasticity = 0.52f;
+            maxHealth = MaxHealth;
 
             for (int i = 0; i < 4; i++)
             {
@@ -384,6 +411,7 @@ namespace RainWorldReplica
             aiState = LizardAIState.Patrol;
             flipDirection = -1;
             walkCycle = 0f;
+            lastFootstepBeat = 0;
             hissCooldown = 0;
             stateTimer = 0;
             stunTimer = 0;
@@ -467,6 +495,7 @@ namespace RainWorldReplica
                 {
                     float dmg = Random.value < BiteDamageChance ? BiteDamage * Random.Range(0.8f, 1.2f) : 0.25f;
                     activeTargetLizard.HitByBite(this, headFwd * 6.5f + Vector2.up * 2.5f, 28, dmg);
+                    EmitAudio(CreatureAudioType.BiteSnap, mouthPos, 0.8f, 1f, 260f, 0.55f);
                     return true;
                 }
             }
@@ -485,6 +514,7 @@ namespace RainWorldReplica
                     grabbedChunk.pos = mouthPos;
                     grabbedChunk.lastPos = mouthPos;
                     grabHoldTimer = 0;
+                    EmitAudio(CreatureAudioType.BiteHit, mouthPos, 0.65f, 0.95f, 190f, 0.4f);
                     return true;
                 }
             }
@@ -514,7 +544,7 @@ namespace RainWorldReplica
 
         public virtual void HitByRock(RWRock rock)
         {
-            if (consumed) return;
+            if (consumed || !alive || rock == null) return;
             float origVx = rock.chunk.vel.x;
             float hitDir = Mathf.Abs(origVx) > 0.1f ? Mathf.Sign(origVx) : Mathf.Sign(Body.pos.x - rock.chunk.pos.x);
             if (hitDir == 0f) hitDir = -flipDirection;
@@ -529,6 +559,10 @@ namespace RainWorldReplica
                 rock.chunk.vel = new Vector2(-hitDir * Mathf.Max(4.5f, Mathf.Abs(origVx) * 0.42f), 5.2f);
                 Head.vel += new Vector2(hitDir * 5.2f, 2.8f);
                 stunTimer = Mathf.Max(stunTimer, 22);
+                float oldArmorResistance = armorResistance;
+                armorResistance = Mathf.Max(armorResistance, 0.75f);
+                TakeDamage(new CreatureDamageInfo { damage = 0.12f, stunTicks = 22, impulse = new Vector2(hitDir * 5.2f, 2.8f), hitPos = Head.pos, isBlunt = true });
+                armorResistance = oldArmorResistance;
             }
             else
             {
@@ -537,6 +571,7 @@ namespace RainWorldReplica
                 rock.chunk.vel = new Vector2(-hitDir * Mathf.Max(3.0f, Mathf.Abs(origVx) * 0.25f), 2.8f);
                 Body.vel += new Vector2(hitDir * 4.8f, 2.5f);
                 stunTimer = Mathf.Max(stunTimer, 46);
+                TakeDamage(new CreatureDamageInfo { damage = 0.35f, stunTicks = 46, impulse = new Vector2(hitDir * 4.8f, 2.5f), hitPos = Body.pos, isBlunt = true });
             }
 
             connHeadHips.elasticity = 0.02f;
@@ -547,22 +582,39 @@ namespace RainWorldReplica
             for (int i = 0; i < 4; i++) limbs[i].mode = LimbMode.Dangle;
         }
 
-        public virtual void HitByBite(Lizard attacker, Vector2 impulse, int stunTicks, float damage = 1.0f)
+        public virtual void HitByBite(RWCreature attacker, Vector2 impulse, int stunTicks, float damage = 1.0f)
         {
-            if (consumed) return;
-            if (ImmuneToSmallBites && attacker != null && attacker.Body.mass < Body.mass * 0.70f)
+            if (consumed || !alive) return;
+            Lizard attackerLizard = attacker as Lizard;
+            if (ImmuneToSmallBites && attackerLizard != null && attackerLizard.Body.mass < Body.mass * 0.70f)
             {
-                Body.vel += impulse * 0.25f;
+                TakeDamage(new CreatureDamageInfo
+                {
+                    damage = 0f,
+                    stunTicks = 0,
+                    impulse = impulse * Body.mass * 0.25f,
+                    hitPos = Body.pos,
+                    isBite = true,
+                    bypassArmor = true,
+                    attacker = attacker
+                });
+                Head.vel += impulse * 0.2f;
                 armorFlashTimer = 4;
                 lastHitWasArmor = true;
                 return;
             }
 
-            health -= damage;
-            ReleaseGrab();
-            stunTimer = Mathf.Max(stunTimer, stunTicks);
-            Body.vel += impulse;
+            TakeDamage(new CreatureDamageInfo
+            {
+                damage = damage,
+                stunTicks = stunTicks,
+                impulse = impulse * Body.mass,
+                hitPos = Head.pos,
+                isBite = true,
+                attacker = attacker
+            });
             Head.vel += impulse * 0.8f;
+            ReleaseGrab();
             aiState = LizardAIState.Stunned;
             framesInLegalTerrain = 0;
             connHeadHips.elasticity = 0.02f;
@@ -576,12 +628,18 @@ namespace RainWorldReplica
         public void UpdateTick(SlugcatPlayer player, List<Lizard> allLizards = null, DaddyLongLegs dll = null, Vulture vulture = null)
         {
             cachedPlayer = player;
-            dustEventTrigger = false;
-            noiseTrigger = false;
-            noiseStrength = 0f;
+            TickBaseTimers();
             simTickCount++;
 
             if (consumed) return;
+
+            if (!alive)
+            {
+                SetCorpseLimps(true);
+                IntegrateBodyChunks(room.gravity);
+                SolveBodyTerrainAndConnections(ignorePlatforms: false);
+                return;
+            }
 
             if (biteCooldown > 0) biteCooldown--;
             if (jumpCooldown > 0) jumpCooldown--;
@@ -589,7 +647,6 @@ namespace RainWorldReplica
             if (investigateTimer > 0) investigateTimer--;
             if (hissCooldown > 0) hissCooldown--;
             if (stateTimer > 0) stateTimer--;
-            if (armorFlashTimer > 0) armorFlashTimer--;
             if (whiskerFlashTimer > 0) whiskerFlashTimer--;
             if (antennaeAlertTimer > 0) antennaeAlertTimer--;
             if (spitCooldown > 0) spitCooldown--;
@@ -625,11 +682,7 @@ namespace RainWorldReplica
             Body.terrainFriction = 0.88f;
             Hips.terrainFriction = 0.95f;
 
-            for (int i = 0; i < 3; i++)
-            {
-                bodyChunks[i].Integrate(grav, drag);
-                room.ApplyWaterBuoyancy(bodyChunks[i]);
-            }
+            IntegrateBodyChunks(grav, drag);
 
             if (climbingControl && (onWall || onCeiling) && !onPole)
             {
@@ -653,6 +706,13 @@ namespace RainWorldReplica
 
             if (Body.vel.magnitude > 0.35f && !chargingOrLeaping)
                 walkCycle += Body.vel.magnitude * 0.28f;
+
+            int footstepBeat = Mathf.FloorToInt(walkCycle / Mathf.PI);
+            if (footstepBeat > lastFootstepBeat && Body.vel.magnitude > 0.6f)
+            {
+                lastFootstepBeat = footstepBeat;
+                EmitAudio(CreatureAudioType.Footstep, Hips.pos, 0.35f, 1f, 110f, 0.16f);
+            }
 
             float targetExcite = (aiState == LizardAIState.Hunt || aiState == LizardAIState.BiteWindup || aiState == LizardAIState.Lunge ||
                                   aiState == LizardAIState.Hiss || aiState == LizardAIState.JetCharge || aiState == LizardAIState.JetLeaping)
@@ -697,6 +757,7 @@ namespace RainWorldReplica
                 biteCooldown == 0 && aiState == LizardAIState.Hunt)
             {
                 tongueActive = true;
+                EmitAudio(CreatureAudioType.TongueFire, GetMouthPosition(), 0.75f, 1f, 180f, 0.35f);
                 tongueLatched = false;
                 tongueTargetChunk = activeTargetChunk;
                 tonguePos = GetMouthPosition();
@@ -823,17 +884,8 @@ namespace RainWorldReplica
                 connHeadHips.elasticity = 0.52f;
             }
 
-            for (int i = 0; i < 3; i++) bodyChunks[i].BeginTerrainResolve();
             bool dropThrough = smoothWaypoint.y < Body.pos.y - 12f && grabbedChunk == null && !climbingControl;
-
-            for (int iter = 0; iter < 2; iter++)
-            {
-                connHeadBody.Solve();
-                connBodyHips.Solve();
-                connHeadHips.Solve();
-                for (int i = 0; i < 3; i++)
-                    bodyChunks[i].ResolveTerrain(room, ignorePlatforms: dropThrough);
-            }
+            SolveBodyTerrainAndConnections(ignorePlatforms: dropThrough);
         }
 
         private void UpdateAxialRoll(bool onVertPole, bool onWall, Vector2 wallNormal, bool onCeiling)
@@ -1078,7 +1130,6 @@ namespace RainWorldReplica
         {
             if (stunTimer > 0)
             {
-                stunTimer--;
                 aiState = LizardAIState.Stunned;
                 jawOpen = Mathf.Lerp(jawOpen, 0.25f, 0.2f);
                 aggressionFlare = Mathf.Lerp(aggressionFlare, 0f, 0.2f);
@@ -1151,6 +1202,7 @@ namespace RainWorldReplica
         {
             aiState = LizardAIState.BiteWindup;
             biteTimer = Mathf.Max(2, BiteDelayTicks / 3);
+            EmitAudio(CreatureAudioType.BiteWindup, Head.pos, 0.55f, 1f, 220f, 0.35f);
         }
 
         protected virtual void UpdateIdleBehavior()
@@ -1247,6 +1299,7 @@ namespace RainWorldReplica
                     if (Vector2.Distance(tonguePos, tongueTargetChunk.pos) <= tongueTargetChunk.rad + 14f)
                     {
                         tongueLatched = true;
+                        EmitAudio(CreatureAudioType.TongueLatch, tonguePos, 0.65f, 1f, 160f, 0.30f);
                         tonguePos = tongueTargetChunk.pos;
                         tongueTimer = 24;
                     }
@@ -1303,7 +1356,7 @@ namespace RainWorldReplica
             float bestScore = -1f;
             Vector2 faceDir = GetHeadForward();
 
-            if (escapeCooldown == 0 && !player.consumedByHazard && (dll == null || !dll.consumedPlayer))
+            if (escapeCooldown == 0 && CanAttackTarget(player) && !player.consumedByHazard && (dll == null || !dll.consumedPlayer))
             {
                 Vector2 toP = player.Head.pos - Head.pos;
                 float dist = toP.magnitude;
@@ -1312,7 +1365,7 @@ namespace RainWorldReplica
                 bool inFront = Vector2.Dot(faceDir, toP.normalized) > -0.45f || dist < 170f;
                 if (dist < range && inFront && room.HasLineOfSight(Head.pos, player.Head.pos))
                 {
-                    float score = 1f - dist / Mathf.Max(100f, baseVis);
+                    float score = ScoreTarget(player, dist);
                     if (score > bestScore) { bestScore = score; bestChunk = player.Head; }
                 }
             }
@@ -1323,14 +1376,14 @@ namespace RainWorldReplica
                 for (int i = 0; i < allLizards.Count; i++)
                 {
                     Lizard other = allLizards[i];
-                    if (other == null || other == this || other.consumed) continue;
+                    if (other == null || other == this || other.consumed || !CanAttackTarget(other)) continue;
                     if (other.species == species && personality.dominance < 0.65f) continue;
 
                     Vector2 toO = other.Body.pos - Head.pos;
                     float dist = toO.magnitude;
                     if (dist < 340f && room.HasLineOfSight(Head.pos, other.Body.pos))
                     {
-                        float score = 0.65f * (1f - dist / 340f);
+                        float score = ScoreTarget(other, dist);
                         if (score > bestScore)
                         {
                             bestScore = score;
@@ -1482,8 +1535,17 @@ namespace RainWorldReplica
 
         public virtual void Unregister()
         {
+            Consume();
+        }
+
+        public override void ReleaseAllGrabs() => ReleaseGrab();
+
+        protected override void OnDeath(RWCreature killer)
+        {
+            aiState = LizardAIState.Stunned;
+            excitement = 0f;
             ReleaseGrab();
-            consumed = true;
+            for (int i = 0; i < limbs.Length; i++) limbs[i].mode = LimbMode.Dangle;
         }
 
         // Overridable tile cost penalty for specialized pathfinding (e.g. Yellow pack flanking)
@@ -1608,6 +1670,7 @@ namespace RainWorldReplica
             if (hissCooldown == 0)
             {
                 aiState = LizardAIState.Hiss;
+                EmitAudio(CreatureAudioType.Hiss, Head.pos, 0.7f, 0.9f, 300f, 0.65f);
                 stateTimer = 14;
                 hissCooldown = 50;
             }
@@ -1733,13 +1796,16 @@ namespace RainWorldReplica
             UpdateYellowPackAlpha();
         }
 
-        public override void HitByBite(Lizard attacker, Vector2 impulse, int stunTicks, float damage = 1.0f)
+        protected override void OnDeath(RWCreature killer)
+        {
+            base.OnDeath(killer);
+            AllYellowLizards.Remove(this);
+            UpdateYellowPackAlpha();
+        }
+
+        public override void HitByBite(RWCreature attacker, Vector2 impulse, int stunTicks, float damage = 1.0f)
         {
             base.HitByBite(attacker, impulse, stunTicks, damage);
-            if (health <= 0f)
-            {
-                Unregister();
-            }
         }
 
         public static void UpdateYellowPackAlpha()
@@ -1908,6 +1974,7 @@ namespace RainWorldReplica
                     jetDir = (rawDir + Vector2.up * 0.22f).normalized;
                     flipDirection = jetDir.x >= 0 ? 1 : -1;
                     aiState = LizardAIState.JetCharge;
+                    EmitAudio(CreatureAudioType.JetCharge, Body.pos, 0.9f, 1f, 420f, 0.8f);
                     jetChargeTimer = 16;
                     jackknifing = false;
                     return true;
@@ -1935,6 +2002,7 @@ namespace RainWorldReplica
                 if (jetChargeTimer <= 0)
                 {
                     aiState = LizardAIState.JetLeaping;
+                    EmitAudio(CreatureAudioType.JetLaunch, Body.pos, 1f, 1.1f, 520f, 1f);
                     jetLeapTimer = 22;
                     jetCooldown = 38;
                     float launchSpeed = 17.5f;
@@ -2069,6 +2137,18 @@ namespace RainWorldReplica
 
             bool campingStill = (aiState == LizardAIState.Lurk || aiState == LizardAIState.Wait) || Body.vel.sqrMagnitude < 0.25f;
             camoAmount = Mathf.Lerp(camoAmount, campingStill ? 1.0f : 0f, 0.08f);
+        }
+
+        protected override void OnDamaged(CreatureDamageInfo info)
+        {
+            base.OnDamaged(info);
+            camoAmount = 0f;
+        }
+
+        protected override void OnDeath(RWCreature killer)
+        {
+            base.OnDeath(killer);
+            camoAmount = 0f;
         }
 
         public override void GetActiveVisualState(Color baseSpeciesColor, out Color activeColor, out float bodyAlpha)

@@ -6,6 +6,7 @@ namespace RainWorldReplica
     public class DaddyLongLegsGraphics : MonoBehaviour
     {
         private DaddyLongLegs dll;
+        private RWLifeBar lifeBar;
 
         private Transform[] coreTrs;
         private Transform[] subCystTrs;
@@ -67,6 +68,8 @@ namespace RainWorldReplica
         public void Init(DaddyLongLegs dll)
         {
             this.dll = dll;
+            lifeBar = gameObject.AddComponent<RWLifeBar>();
+            lifeBar.Init(dll);
             CreateGraphics();
         }
 
@@ -118,6 +121,7 @@ namespace RainWorldReplica
 
         public void DrawSprites(float timeStacker)
         {
+            if (lifeBar != null) lifeBar.DrawBar();
             bool deaf = dll.deafTimer > 0;
             float alertGlow = dll.alertFlare;
             Color xCol = deaf

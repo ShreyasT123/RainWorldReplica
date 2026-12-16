@@ -8,6 +8,7 @@ namespace RainWorldReplica
         private const float OverallVisualScale = 0.7f;
         private const float ThinFeatureScale = 0.55f;
         private Vulture v;
+        private RWLifeBar lifeBar;
 
         // 3x larger rounded pitch-black torso lobes
         private Transform[] bodyLobes = new Transform[5];
@@ -106,6 +107,8 @@ namespace RainWorldReplica
         public void Init(Vulture vulture)
         {
             this.v = vulture;
+            lifeBar = gameObject.AddComponent<RWLifeBar>();
+            lifeBar.Init(vulture);
             CreateVisuals();
             ReanchorAllChains();
         }
@@ -361,6 +364,7 @@ namespace RainWorldReplica
 
         public void DrawSprites(float timeStacker)
         {
+            if (lifeBar != null) lifeBar.DrawBar();
             Vector2 bPos = Vector2.Lerp(v.Body.lastPos, v.Body.pos, timeStacker);
             Vector2 hPos = Vector2.Lerp(v.Head.lastPos, v.Head.pos, timeStacker);
 

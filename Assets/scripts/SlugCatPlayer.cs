@@ -13,10 +13,8 @@ namespace RainWorldReplica
         public bool jmp;
     }
 
-    public class SlugcatPlayer
+    public class SlugcatPlayer : RWCreature
     {
-        public RWRoom room;
-        public BodyChunk[] bodyChunks;
         public BodyChunkConnection bodyConnection;
 
         public BodyModeIndex bodyMode = BodyModeIndex.Stand;
@@ -54,18 +52,14 @@ namespace RainWorldReplica
         public bool grabbedByPolePlant;
         public bool consumedByHazard;
 
-        public bool dustEventTrigger;
-        public Vector2 dustEventPos;
         public Vector2 dustEventVel;
 
         public bool grabbedByDLL;
-        public bool noiseTrigger;
-        public Vector2 noisePos;
-        public float noiseStrength;
 
         private float preResolveHeadVelX;
         private int wallImpactTimer;
         private float wallImpactSpeed;
+        private int lastFootstepBeat;
 
         private const float StandChunkDist = 17f;
         private const float CrawlChunkDist = 13f;
@@ -73,17 +67,25 @@ namespace RainWorldReplica
         public BodyChunk Head => bodyChunks[0];
         public BodyChunk Hips => bodyChunks[1];
 
+        public override float FoodChainTier => RWFoodChain.TierSlugcat;
+        public override Color LifeBarColor => new Color(0.90f, 0.90f, 0.90f, 1f);
+        public override BodyChunk MainChunk => Hips;
+        public override Vector2 LifeBarOffset => new Vector2(0f, Head.rad + 10f);
+
         public SlugcatPlayer(RWRoom room, Vector2 spawnPos)
+            : base(room)
         {
-            this.room = room;
             bodyChunks = new BodyChunk[2];
             bodyChunks[0] = new BodyChunk(spawnPos + new Vector2(0f, StandChunkDist), 9f, 0.35f);
             bodyChunks[1] = new BodyChunk(spawnPos, 8f, 0.35f);
             bodyConnection = new BodyChunkConnection(bodyChunks[0], bodyChunks[1], StandChunkDist, ConnectionType.PullAndPush, 0.88f, 0.5f);
+            connections = new[] { bodyConnection };
+            maxHealth = health = 1f;
         }
 
         public void Reset(Vector2 spawnPos)
         {
+            ResetBase(spawnPos);
             Head.Reset(spawnPos + new Vector2(0f, StandChunkDist));
             Hips.Reset(spawnPos);
             bodyConnection.distance = StandChunkDist;
@@ -95,6 +97,7 @@ namespace RainWorldReplica
             grabbedByLizard = false;
             flipDirection = 1;
             runCycle = 0f;
+            lastFootstepBeat = 0;
             superLaunchJump = 0;
             rollAngle = 0f;
             landingSquash = 0f;
@@ -171,6 +174,7 @@ namespace RainWorldReplica
 
         private void EmitNoise(Vector2 pos, float strength)
         {
+            EmitAudio(CreatureAudioType.AlertCry, pos, Mathf.Clamp01(strength * 0.45f), 1f, 300f, strength);
             if (!noiseTrigger || strength > noiseStrength)
             {
                 noiseTrigger = true;
@@ -189,9 +193,17 @@ namespace RainWorldReplica
 
         public void UpdateTick(PlayerInputPackage currentInput, bool jumpPressedThisFrame)
         {
-            noiseTrigger = false;
-            noiseStrength = 0f;
-            dustEventTrigger = false;
+            TickBaseTimers();
+            if (consumed || !alive)
+            {
+                if (!consumed)
+                {
+                    IntegrateBodyChunks(room.gravity, 0.98f);
+                    SolveBodyTerrainAndConnections(ignorePlatforms: false);
+                }
+                return;
+            }
+            int previousFootstepBeat = Mathf.FloorToInt(runCycle / Mathf.PI);
 
             lastInput = input;
             input = currentInput;
@@ -210,8 +222,7 @@ namespace RainWorldReplica
             float airDrag = inBeamOrCorridor ? 0.72f : 1f;
             float grav = inBeamOrCorridor ? 0f : room.gravity;
 
-            Head.Integrate(grav, airDrag);
-            Hips.Integrate(grav, airDrag);
+            IntegrateBodyChunks(grav, airDrag);
             preResolveHeadVelX = Head.vel.x;
 
             bool isGrabbed = grabbedByLizard || grabbedByDLL || grabbedByVulture || grabbedByPolePlant || consumedByHazard;
@@ -232,14 +243,17 @@ namespace RainWorldReplica
                 : ConnectionType.PullAndPush;
 
             bool ignorePlatforms = dropPlatformTimer > 0 || (input.y < 0 && bodyMode != BodyModeIndex.ClimbingOnBeam);
-            Head.BeginTerrainResolve();
-            Hips.BeginTerrainResolve();
+            SolveBodyTerrainAndConnections(ignorePlatforms);
 
-            for (int iter = 0; iter < 2; iter++)
+            int footstepBeat = Mathf.FloorToInt(runCycle / Mathf.PI);
+            if (footstepBeat > lastFootstepBeat && Hips.vel.magnitude > 1.0f)
             {
-                bodyConnection.Solve();
-                Head.ResolveTerrain(room, ignorePlatforms);
-                Hips.ResolveTerrain(room, ignorePlatforms);
+                lastFootstepBeat = footstepBeat;
+                EmitAudio(CreatureAudioType.Footstep, Hips.pos, 0.4f, 1f, 120f, 0.18f);
+            }
+            else if (previousFootstepBeat > lastFootstepBeat)
+            {
+                lastFootstepBeat = previousFootstepBeat;
             }
 
             if (Head.contactPoint.x != 0 && Head.lastContactPoint.x == 0 && Mathf.Abs(preResolveHeadVelX) > 4.5f)

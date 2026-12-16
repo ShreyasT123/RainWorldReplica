@@ -93,7 +93,7 @@ namespace RainWorldReplica
         }
     }
 
-    public class DaddyLongLegs
+    public class DaddyLongLegs : RWCreature
     {
         private static readonly Vector2[] AnchorProbeOffsets =
         {
@@ -112,7 +112,6 @@ namespace RainWorldReplica
             new Vector2Int(-1, 1), new Vector2Int(1, 1), new Vector2Int(-1, -1), new Vector2Int(1, -1)
         };
 
-        public RWRoom room;
         public float sizeScale = 1.0f;
         public int coreCount;
 
@@ -124,7 +123,6 @@ namespace RainWorldReplica
         public DLLAIState aiState = DLLAIState.Roam;
         public Vector2 targetPos;
         public int investigateTimer;
-        public int deafTimer;
         public int eatTimer;
         public float alertFlare;
         public bool holdingPlayer;
@@ -158,9 +156,15 @@ namespace RainWorldReplica
 
         public BodyChunk MainCore => cores[0];
 
+        public override BodyChunk MainChunk => MainCore;
+        public override BodyChunk HeadChunk => MainCore;
+        public override float FoodChainTier => RWFoodChain.TierDaddyLongLegs;
+        public override Color LifeBarColor => new Color(0.17f, 0.36f, 0.95f, 1f);
+        public override Vector2 LifeBarOffset => new Vector2(0f, MainCore.rad + 20f);
+
         public DaddyLongLegs(RWRoom room, Vector2 spawnPos, float size = 1.0f)
+            : base(room)
         {
-            this.room = room;
             this.sizeScale = Mathf.Clamp(size, 0.45f, 2.2f);
 
             // Torso node count scales with size, with minimum 3 and maximum 8 across all cases
@@ -222,6 +226,10 @@ namespace RainWorldReplica
                 }
             }
             coreConns = connsList.ToArray();
+            bodyChunks = cores;
+            connections = coreConns;
+            maxHealth = health = 18f * sizeScale;
+            armorResistance = 0.35f;
 
             // Tentacles distributed across the core nodes
             tentacles = new DLLTentacle[10];
@@ -252,6 +260,7 @@ namespace RainWorldReplica
 
         public void Reset(Vector2 spawnPos)
         {
+            ResetBase(spawnPos);
             for (int i = 0; i < cores.Length; i++)
                 cores[i].Reset(spawnPos + initialCoreOffsets[i]);
 
@@ -302,6 +311,7 @@ namespace RainWorldReplica
 
         public bool HitByRock(RWRock rock)
         {
+            if (!alive || rock == null) return false;
             for (int c = 0; c < cores.Length; c++)
             {
                 if (Vector2.Distance(rock.chunk.pos, cores[c].pos) < cores[c].rad + rock.chunk.rad + 2f)
@@ -310,6 +320,8 @@ namespace RainWorldReplica
                     if (hitDir == 0f) hitDir = 1f;
                     rock.chunk.vel = new Vector2(-hitDir * 4.5f, 4.5f);
                     cores[c].vel += new Vector2(hitDir * 2.5f, 1.5f);
+                    TakeDamage(new CreatureDamageInfo { damage = 0.45f, stunTicks = 24, impulse = Vector2.zero, hitPos = cores[c].pos, isBlunt = true });
+                    if (!alive) return true;
                     deafTimer = Mathf.Max(deafTimer, 42);
                     aiState = DLLAIState.Deafened;
                     ReleaseAllPrey();
@@ -334,13 +346,16 @@ namespace RainWorldReplica
             return false;
         }
 
-        public void HitByLizardBite(Vector2 bitePos, float dmg, Vector2 impulse)
+        public void HitByLizardBite(Vector2 bitePos, float dmg, Vector2 impulse, RWCreature attacker = null)
         {
+            if (!alive) return;
             for (int c = 0; c < cores.Length; c++)
             {
                 if (Vector2.Distance(bitePos, cores[c].pos) < cores[c].rad + 14f)
                 {
                     cores[c].vel += impulse * 0.5f;
+                    TakeDamage(new CreatureDamageInfo { damage = dmg, stunTicks = 30, impulse = Vector2.zero, hitPos = cores[c].pos, isBite = true, attacker = attacker });
+                    if (!alive) return;
                     deafTimer = Mathf.Max(deafTimer, 24);
                     aiState = DLLAIState.Deafened;
                     ReleaseAllPrey();
@@ -388,6 +403,17 @@ namespace RainWorldReplica
             }
         }
 
+        public override void ReleaseAllGrabs() => ReleaseAllPrey();
+
+        protected override void OnDeath(RWCreature killer)
+        {
+            aiState = DLLAIState.Idle;
+            alertFlare = 0f;
+            ReleaseAllPrey();
+            for (int i = 0; i < tentacles.Length; i++)
+                tentacles[i].mode = TentacleMode.Search;
+        }
+
         public bool IsGrabbingLizard(Lizard liz)
         {
             for (int i = 0; i < tentacles.Length; i++)
@@ -397,11 +423,18 @@ namespace RainWorldReplica
 
         public void UpdateTick(SlugcatPlayer player, List<Lizard> lizards, Vulture vulture = null)
         {
+            TickBaseTimers();
+            if (consumed) return;
+            if (!alive)
+            {
+                IntegrateBodyChunks(room.gravity, 0.95f);
+                SolveBodyTerrainAndConnections(ignorePlatforms: true);
+                return;
+            }
             simTickCount++;
             cyclePhase += 0.11f;
             alertFlare = Mathf.Max(0f, alertFlare - 0.02f);
             if (digestCooldown > 0) digestCooldown--;
-            if (deafTimer > 0) deafTimer--;
             if (investigateTimer > 0) investigateTimer--;
             if (pathRecalcTimer > 0) pathRecalcTimer--;
 
@@ -419,9 +452,6 @@ namespace RainWorldReplica
                 player.Hips.vel = Vector2.zero;
             }
 
-            if (player.noiseTrigger)
-                HearSound(player.noisePos, player.noiseStrength);
-
             SenseNearbyPrey(player, lizards, vulture);
             UpdateAIState(player);
 
@@ -438,11 +468,7 @@ namespace RainWorldReplica
 
             float coreGrav = (gripCount >= 1 && deafTimer == 0) ? room.gravity * 0.02f : room.gravity * 0.25f;
             float coreDrag = (gripCount >= 1) ? 0.92f : 0.98f;
-            for (int i = 0; i < cores.Length; i++)
-            {
-                cores[i].Integrate(coreGrav, coreDrag);
-                room.ApplyWaterBuoyancy(cores[i]);
-            }
+            IntegrateBodyChunks(coreGrav, coreDrag);
 
             UpdateTentacles(player, lizards, vulture, gripCount);
             DriveCoreCluster(gripCount);
@@ -500,7 +526,7 @@ namespace RainWorldReplica
             {
                 if (Vector2.Distance(grabbingVult.Body.pos, MainCore.pos) < MainCore.rad + 32f)
                 {
-                    grabbingVult.HitByBite((grabbingVult.Body.pos - MainCore.pos).normalized * 12f + Vector2.up * 8f);
+                    grabbingVult.HitByBite((grabbingVult.Body.pos - MainCore.pos).normalized * 12f + Vector2.up * 8f, this);
                     grabbingVult.aiState = VultureAIState.RetreatToSky;
                     ReleaseAllPrey();
                 }
@@ -515,6 +541,7 @@ namespace RainWorldReplica
                     grabbingLiz.Body.pos = Vector2.Lerp(grabbingLiz.Body.pos, MainCore.pos, 0.40f);
                     if (eatTimer >= 55)
                     {
+                        EmitAudio(CreatureAudioType.BiteSnap, MainCore.pos, 0.8f, 0.8f, 320f, 0.65f);
                         grabbingLiz.Unregister();
                         digestCooldown = 35;
                         ReleaseAllPrey();
@@ -527,14 +554,7 @@ namespace RainWorldReplica
                 eatTimer = 0;
             }
 
-            for (int i = 0; i < cores.Length; i++) cores[i].BeginTerrainResolve();
-            for (int iter = 0; iter < 2; iter++)
-            {
-                for (int c = 0; c < coreConns.Length; c++)
-                    coreConns[c].Solve();
-                for (int i = 0; i < cores.Length; i++)
-                    cores[i].ResolveTerrain(room, ignorePlatforms: true);
-            }
+            SolveBodyTerrainAndConnections(ignorePlatforms: true);
         }
 
         private void SenseNearbyPrey(SlugcatPlayer player, List<Lizard> lizards, Vulture vulture)
@@ -544,13 +564,13 @@ namespace RainWorldReplica
             float bestScore = 0f;
             Vector2 bestPos = Vector2.zero;
 
-            if (!consumedPlayer && !player.consumedByHazard)
+            if (!consumedPlayer && CanAttackTarget(player) && !player.consumedByHazard)
             {
                 float d = Vector2.Distance(MainCore.pos, player.Head.pos);
                 float pSpeed = player.Head.vel.magnitude;
                 if (d < 155f || (d < 460f && pSpeed > 1.6f))
                 {
-                    float score = (1f - d / 500f) + pSpeed * 0.15f;
+                    float score = ScoreTarget(player, d) * ((1f - d / 500f) + pSpeed * 0.15f);
                     if (score > bestScore) { bestScore = score; bestPos = player.Head.pos; }
                 }
             }
@@ -560,23 +580,23 @@ namespace RainWorldReplica
                 for (int i = 0; i < lizards.Count; i++)
                 {
                     Lizard liz = lizards[i];
-                    if (liz.consumed) continue;
+                    if (liz.consumed || !CanAttackTarget(liz)) continue;
                     float d = Vector2.Distance(MainCore.pos, liz.Body.pos);
                     float lSpeed = liz.Body.vel.magnitude;
                     if (liz.noiseTrigger || d < 185f || (d < 480f && lSpeed > 1.3f))
                     {
-                        float score = (1f - d / 520f) * 0.9f + (liz.noiseTrigger ? 0.5f : lSpeed * 0.12f);
+                        float score = ScoreTarget(liz, d) * ((1f - d / 520f) * 0.9f + (liz.noiseTrigger ? 0.5f : lSpeed * 0.12f));
                         if (score > bestScore) { bestScore = score; bestPos = liz.Body.pos; }
                     }
                 }
             }
 
-            if (vulture != null && vulture.aiState != VultureAIState.SkyPatrol)
+            if (vulture != null && CanAttackTarget(vulture) && vulture.aiState != VultureAIState.SkyPatrol)
             {
                 float d = Vector2.Distance(MainCore.pos, vulture.Body.pos);
                 if (d < 520f)
                 {
-                    float score = (1f - d / 560f) * 0.85f;
+                    float score = ScoreTarget(vulture, d) * (1f - d / 560f) * 0.85f;
                     if (score > bestScore) { bestScore = score; bestPos = vulture.Body.pos; }
                 }
             }
@@ -863,9 +883,9 @@ namespace RainWorldReplica
                             Lizard hitLiz = null;
                             Vulture hitVult = null;
 
-                            if (Vector2.Distance(np, player.Head.pos) < player.Head.rad + 8.5f) hitChunk = player.Head;
+                            if (CanAttackTarget(player) && Vector2.Distance(np, player.Head.pos) < player.Head.rad + 8.5f) hitChunk = player.Head;
                             else if (Vector2.Distance(np, player.Hips.pos) < player.Hips.rad + 8.5f) hitChunk = player.Hips;
-                            else if (vulture != null && vulture.aiState != VultureAIState.SkyPatrol && Vector2.Distance(np, vulture.Body.pos) < vulture.Body.rad + 11f)
+                            else if (vulture != null && CanAttackTarget(vulture) && vulture.aiState != VultureAIState.SkyPatrol && Vector2.Distance(np, vulture.Body.pos) < vulture.Body.rad + 11f)
                             {
                                 hitChunk = vulture.Body;
                                 hitVult = vulture;
@@ -875,7 +895,7 @@ namespace RainWorldReplica
                                 for (int l = 0; l < lizards.Count; l++)
                                 {
                                     Lizard liz = lizards[l];
-                                    if (liz.consumed) continue;
+                                    if (liz.consumed || !CanAttackTarget(liz)) continue;
                                     for (int c = 0; c < 3; c++)
                                     {
                                         if (Vector2.Distance(np, liz.bodyChunks[c].pos) < liz.bodyChunks[c].rad + 8f)
@@ -898,6 +918,7 @@ namespace RainWorldReplica
                                 tent.grabbedLizard = hitLiz;
                                 tent.grabbedVulture = hitVult;
                                 tent.mode = TentacleMode.PullPrey;
+                                EmitAudio(CreatureAudioType.BiteHit, hitChunk.pos, 0.55f, 0.82f, 200f, 0.45f);
                                 if (hitLiz != null) hitLiz.ReleaseGrab();
                                 else if (hitVult == null) holdingPlayer = true;
                                 break;

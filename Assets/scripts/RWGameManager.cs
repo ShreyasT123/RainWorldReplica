@@ -11,6 +11,7 @@ namespace RainWorldReplica
         private const float MapMaxWidth = 520f;
         private const float MapLeft = 12f;
         private const float MapTop = 12f;
+        public AudioClip[] creatureAudioClips = new AudioClip[18];
 
         private DemoLevel currentLevel = DemoLevel.ConnectedWorld;
         private RWRoom room;
@@ -20,6 +21,9 @@ namespace RainWorldReplica
 
         private LooksToTheMoon moon;
         private readonly List<Lizard> lizards = new List<Lizard>();
+        private readonly List<CreatureAudioEvent> audioEvents = new List<CreatureAudioEvent>();
+        private readonly List<CreatureAudioEvent> creatureAudioScratch = new List<CreatureAudioEvent>();
+        public IList<CreatureAudioEvent> RecentAudioEvents => audioEvents;
         private readonly List<LizardGraphics> lizardGraphicsList = new List<LizardGraphics>();
         private Vector2[] lizardSpawns;
         private LizardSpecies[] lizardSpeciesList;
@@ -39,6 +43,7 @@ namespace RainWorldReplica
         private Sprite sharedRockSprite;
 
         private Camera cam;
+        private AudioSource sceneAudioSource;
         private float accumulator;
         private bool bufferedJumpPress;
         private bool bufferedThrowPress;
@@ -53,6 +58,12 @@ namespace RainWorldReplica
 
         private void Start()
         {
+            sceneAudioSource = GetComponent<AudioSource>();
+            if (sceneAudioSource == null) sceneAudioSource = gameObject.AddComponent<AudioSource>();
+            sceneAudioSource.spatialBlend = 1f;
+            sceneAudioSource.minDistance = 20f;
+            sceneAudioSource.maxDistance = 1100f;
+
             cam = Camera.main;
             if (cam == null)
             {
@@ -323,8 +334,6 @@ namespace RainWorldReplica
 
                 PlayerInputPackage input = ReadInput();
                 player.UpdateTick(input, bufferedJumpPress);
-                room.ApplyWaterBuoyancy(player.Head);
-                room.ApplyWaterBuoyancy(player.Hips);
                 graphics.UpdateTick();
 
                 if (vulture != null && vulture.droppedMask != null &&
@@ -376,8 +385,6 @@ namespace RainWorldReplica
                         graphics.SpawnExternalDust(liz.dustEventPos, new Vector2(1.4f, 0.9f));
                         shakeIntensity = Mathf.Max(shakeIntensity, 2.0f);
                     }
-                    if (liz.noiseTrigger && dll != null)
-                        dll.HearSound(liz.noisePos, liz.noiseStrength);
                 }
                 player.grabbedByLizard = anyLizardHoldingPlayer;
 
@@ -386,6 +393,8 @@ namespace RainWorldReplica
                     dll.UpdateTick(player, lizards, vulture);
                     dllGraphics.UpdateTick();
                 }
+
+                ResolveCreatureInteractionsAndDrainAudio();
 
                 bool holdingNow = player.grabbedByLizard || player.grabbedByDLL ||
                                   player.grabbedByVulture || player.grabbedByPolePlant ||
@@ -399,6 +408,151 @@ namespace RainWorldReplica
             }
 
             shakeIntensity = Mathf.Max(0f, shakeIntensity - Time.deltaTime * 18f);
+        }
+
+        private void ResolveCreatureInteractionsAndDrainAudio()
+        {
+            room.creatures.Clear();
+            if (player != null) room.creatures.Add(player);
+            if (vulture != null) room.creatures.Add(vulture);
+            if (leviathan != null) room.creatures.Add(leviathan);
+            if (dll != null) room.creatures.Add(dll);
+            for (int i = 0; i < lizards.Count; i++) room.creatures.Add(lizards[i]);
+            for (int i = 0; i < polePlants.Count; i++) room.creatures.Add(polePlants[i]);
+
+            for (int i = 0; i < room.creatures.Count; i++) room.creatures[i].grabbedBy = null;
+            for (int i = 0; i < lizards.Count; i++)
+            {
+                Lizard lizard = lizards[i];
+                if (lizard.grabbedLizard != null)
+                {
+                    lizard.grabbedBy = lizard.grabbedLizard;
+                    lizard.grabbedLizard.grabbedBy = lizard;
+                }
+                if (lizard.grabbedChunk == player.Head || lizard.grabbedChunk == player.Hips)
+                {
+                    lizard.grabbedBy = player;
+                    player.grabbedBy = lizard;
+                }
+            }
+            if (vulture != null && vulture.grabbedChunk != null)
+            {
+                if (vulture.grabbedLizard != null)
+                {
+                    vulture.grabbedBy = vulture.grabbedLizard;
+                    vulture.grabbedLizard.grabbedBy = vulture;
+                }
+                else if (vulture.grabbedChunk == player.Head || vulture.grabbedChunk == player.Hips)
+                {
+                    vulture.grabbedBy = player;
+                    player.grabbedBy = vulture;
+                }
+            }
+            if (dll != null && dll.holdingPlayer)
+            {
+                dll.grabbedBy = player;
+                player.grabbedBy = dll;
+            }
+            if (player.consumedByHazard)
+            {
+                if (leviathan != null && leviathan.consumedPlayer)
+                {
+                    leviathan.grabbedBy = player;
+                    player.grabbedBy = leviathan;
+                }
+                else if (vulture != null && vulture.consumedPlayer)
+                {
+                    vulture.grabbedBy = player;
+                    player.grabbedBy = vulture;
+                }
+                else if (dll != null && dll.consumedPlayer)
+                {
+                    dll.grabbedBy = player;
+                    player.grabbedBy = dll;
+                }
+                else
+                {
+                    for (int i = 0; i < polePlants.Count; i++)
+                    {
+                        if (!polePlants[i].consumedPlayer) continue;
+                        polePlants[i].grabbedBy = player;
+                        player.grabbedBy = polePlants[i];
+                        break;
+                    }
+                }
+            }
+            if (dll != null)
+            {
+                for (int t = 0; t < dll.tentacles.Length; t++)
+                {
+                    DLLTentacle tentacle = dll.tentacles[t];
+                    if (tentacle.grabbedLizard != null)
+                    {
+                        dll.grabbedBy = tentacle.grabbedLizard;
+                        tentacle.grabbedLizard.grabbedBy = dll;
+                    }
+                    else if (tentacle.grabbedVulture != null)
+                    {
+                        dll.grabbedBy = tentacle.grabbedVulture;
+                        tentacle.grabbedVulture.grabbedBy = dll;
+                    }
+                }
+            }
+            for (int i = 0; i < polePlants.Count; i++)
+            {
+                PolePlant plant = polePlants[i];
+                if (plant.grabbedLizard != null)
+                {
+                    plant.grabbedBy = plant.grabbedLizard;
+                    plant.grabbedLizard.grabbedBy = plant;
+                }
+                else if (plant.grabbedChunk == player.Head || plant.grabbedChunk == player.Hips)
+                {
+                    plant.grabbedBy = player;
+                    player.grabbedBy = plant;
+                }
+            }
+
+            for (int i = 0; i < room.creatures.Count; i++)
+            {
+                RWCreature creature = room.creatures[i];
+                if (creature != null && !creature.alive && !creature.consumed && creature.corpseDecayTimer > 3600)
+                    creature.Consume();
+            }
+
+            RWCreatureSimulation.ResolveAllCollisions(room.creatures);
+
+            audioEvents.Clear();
+            for (int i = 0; i < room.creatures.Count; i++)
+            {
+                RWCreature source = room.creatures[i];
+                if (source == null) continue;
+                creatureAudioScratch.Clear();
+                source.DrainAudioEvents(creatureAudioScratch);
+                for (int e = 0; e < creatureAudioScratch.Count; e++)
+                {
+                    CreatureAudioEvent audioEvent = creatureAudioScratch[e];
+                    audioEvents.Add(audioEvent);
+                    int clipIndex = (int)audioEvent.type;
+                    if (sceneAudioSource != null && creatureAudioClips != null &&
+                        clipIndex >= 0 && clipIndex < creatureAudioClips.Length && creatureAudioClips[clipIndex] != null)
+                    {
+                        sceneAudioSource.transform.position = audioEvent.pos;
+                        sceneAudioSource.pitch = audioEvent.pitch;
+                        sceneAudioSource.PlayOneShot(creatureAudioClips[clipIndex], audioEvent.volume);
+                    }
+                    if (audioEvent.aiNoiseRadius <= 0f) continue;
+                    if (dll != null && source != dll &&
+                        Vector2.Distance(dll.MainCore.pos, audioEvent.pos) <= audioEvent.aiNoiseRadius)
+                        dll.HearSound(audioEvent.pos, audioEvent.aiNoiseStrength);
+                    for (int l = 0; l < lizards.Count; l++)
+                    {
+                        Lizard listener = lizards[l];
+                        if (listener != source && Vector2.Distance(listener.Head.pos, audioEvent.pos) <= audioEvent.aiNoiseRadius)
+                            listener.AlertSound(audioEvent.pos);
+                    }
+                }
+            }
         }
 
         private void UpdateThreatAwareness()
@@ -545,6 +699,12 @@ namespace RainWorldReplica
                 if (speedSq > 36f && r.hitCooldown == 0)
                 {
                     bool hitSomething = false;
+                    if (player != null && player.TryHitByRock(r, 0.12f, 10, 16))
+                    {
+                        r.hitCooldown = 7;
+                        shakeIntensity = Mathf.Max(shakeIntensity, 2.5f);
+                        hitSomething = true;
+                    }
                     for (int l = 0; l < lizards.Count && !hitSomething; l++)
                     {
                         Lizard liz = lizards[l];

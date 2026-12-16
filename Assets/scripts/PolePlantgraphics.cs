@@ -9,6 +9,7 @@ namespace RainWorldReplica
         private const int FeathersPerSide = 10;
 
         private PolePlant plant;
+        private RWLifeBar lifeBar;
         private Mesh stalkMesh;
         private Vector3[] verts;
         private Color[] cols;
@@ -25,6 +26,8 @@ namespace RainWorldReplica
         public void Init(PolePlant plant)
         {
             this.plant = plant;
+            lifeBar = gameObject.AddComponent<RWLifeBar>();
+            lifeBar.Init(plant);
             CreateVisuals();
         }
 
@@ -38,6 +41,7 @@ namespace RainWorldReplica
 
         public void DrawSprites(float timeStacker)
         {
+            if (lifeBar != null) lifeBar.DrawBar();
             int n = plant.nodes.Length;
             bool hidden = plant.state == PolePlantState.Hidden;
             bool retracted = plant.state == PolePlantState.Retracted;

@@ -81,6 +81,7 @@ namespace RainWorldReplica
         }
 
         private Lizard lizard;
+        private RWLifeBar lifeBar;
         private LizardVisualConfig cfg;
         private LizardSpecies builtSpecies;
 
@@ -130,6 +131,8 @@ namespace RainWorldReplica
         public void Init(Lizard lizard)
         {
             this.lizard = lizard;
+            if (lifeBar == null) lifeBar = gameObject.AddComponent<RWLifeBar>();
+            lifeBar.Init(lizard);
             cfg = lizard.CreateVisualConfig();
             builtSpecies = lizard.species;
             glowPhase = lastGlowPhase = Mathf.Repeat(lizard.lizardID * 0.37f, 1f);
@@ -334,6 +337,7 @@ namespace RainWorldReplica
 
         public void DrawSprites(float timeStacker)
         {
+            if (lifeBar != null) lifeBar.DrawBar();
             if (lizard.consumed)
             {
                 if (gameObject.activeSelf) gameObject.SetActive(false);

@@ -6,9 +6,8 @@ namespace RainWorldReplica
 {
     public enum PolePlantState { Hidden, Active, Grabbing, Panicked, Retracted }
 
-    public class PolePlant
+    public class PolePlant : RWCreature
     {
-        public RWRoom room;
         public Vector2 rootPos;
         public readonly float length;
         public PolePlantState state = PolePlantState.Hidden;
@@ -27,15 +26,25 @@ namespace RainWorldReplica
 
         private float twitchPhase;
         private Vector2 whipTarget;
+        private BodyChunk rootChunk;
+
+        public override float FoodChainTier => RWFoodChain.TierPolePlant;
+        public override BodyChunk MainChunk => rootChunk;
+        public override BodyChunk HeadChunk => rootChunk;
+        public override Vector2 LifeBarOffset => new Vector2(0f, length + 10f);
 
         public PolePlant(RWRoom room, Vector2 rootPos, float length, int segmentCount = 18)
+            : base(room)
         {
             if (length <= 0f) throw new System.ArgumentOutOfRangeException(nameof(length));
             if (segmentCount < 2) throw new System.ArgumentOutOfRangeException(nameof(segmentCount));
 
-            this.room = room;
             this.rootPos = rootPos;
             this.length = length;
+            rootChunk = new BodyChunk(rootPos, 8f, 3f);
+            bodyChunks = new[] { rootChunk };
+            connections = System.Array.Empty<BodyChunkConnection>();
+            maxHealth = health = 2.5f;
             segLen = length / (segmentCount - 1);
 
             nodes = new Vector2[segmentCount];
@@ -46,6 +55,7 @@ namespace RainWorldReplica
 
         public void Reset()
         {
+            ResetBase(rootPos);
             consumedPlayer = false;
             Reemerge();
         }
@@ -71,7 +81,7 @@ namespace RainWorldReplica
 
         public bool HitByRock(RWRock rock)
         {
-            if (state == PolePlantState.Retracted) return false;
+            if (!alive || rock == null || state == PolePlantState.Retracted) return false;
             for (int i = 1; i < nodes.Length; i++)
             {
                 if (Vector2.Distance(rock.chunk.pos, nodes[i]) < rock.chunk.rad + 8f)
@@ -90,6 +100,7 @@ namespace RainWorldReplica
                         grabTimer = 0;
                     }
                     velNodes[i] += rock.chunk.vel * 0.45f;
+                    TakeDamage(new CreatureDamageInfo { damage = 0.35f, stunTicks = 10, impulse = Vector2.zero, hitPos = nodes[i], isBlunt = true });
                     rock.chunk.vel = new Vector2(-rock.chunk.vel.x * 0.35f, 3.5f);
                     return true;
                 }
@@ -99,6 +110,13 @@ namespace RainWorldReplica
 
         public void UpdateTick(SlugcatPlayer player, List<Lizard> lizards)
         {
+            TickBaseTimers();
+            if (consumed) return;
+            if (!alive)
+            {
+                state = PolePlantState.Retracted;
+                return;
+            }
             twitchPhase += 0.08f;
 
             if (state == PolePlantState.Retracted)
@@ -125,7 +143,7 @@ namespace RainWorldReplica
                     nodes[i] = Vector2.Lerp(nodes[i], target, 0.35f);
                 }
 
-                if (!consumedPlayer && !player.consumedByHazard)
+                if (!consumedPlayer && CanAttackTarget(player) && !player.consumedByHazard)
                 {
                     for (int i = 1; i < nodes.Length; i++)
                     {
@@ -134,6 +152,7 @@ namespace RainWorldReplica
                             if (player.input.y > 0 || Vector2.Distance(player.Hips.pos, nodes[i]) < 11f)
                             {
                                 state = PolePlantState.Active;
+                                EmitAudio(CreatureAudioType.BiteWindup, nodes[i], 0.6f, 0.75f, 240f, 0.52f);
                                 stateTimer = 200;
                                 whipTarget = player.Head.pos;
                                 break;
@@ -146,12 +165,13 @@ namespace RainWorldReplica
                 {
                     for (int l = 0; l < lizards.Count; l++)
                     {
-                        if (lizards[l].consumed) continue;
+                        if (lizards[l].consumed || !CanAttackTarget(lizards[l])) continue;
                         for (int i = 1; i < nodes.Length; i++)
                         {
                             if (Vector2.Distance(lizards[l].Head.pos, nodes[i]) < 16f)
                             {
                                 state = PolePlantState.Active;
+                                EmitAudio(CreatureAudioType.AlertCry, nodes[i], 0.55f, 0.85f, 190f, 0.4f);
                                 stateTimer = 200;
                                 whipTarget = lizards[l].Body.pos;
                                 break;
@@ -190,13 +210,15 @@ namespace RainWorldReplica
                 stateTimer--;
 
                 float bestD = length + 36f;
+                float bestScore = -1f;
                 BodyChunk candChunk = null;
                 Lizard candLiz = null;
 
-                if (!consumedPlayer && !player.consumedByHazard)
+                if (!consumedPlayer && CanAttackTarget(player) && !player.consumedByHazard)
                 {
                     float pd = Vector2.Distance(rootPos, player.Head.pos);
-                    if (pd < bestD) { bestD = pd; candChunk = player.Head; }
+                    float score = ScoreTarget(player, pd);
+                    if (pd < bestD && score > bestScore) { bestD = pd; bestScore = score; candChunk = player.Head; }
                 }
 
                 if (lizards != null)
@@ -204,9 +226,10 @@ namespace RainWorldReplica
                     for (int l = 0; l < lizards.Count; l++)
                     {
                         Lizard liz = lizards[l];
-                        if (liz.consumed) continue;
+                        if (liz.consumed || !CanAttackTarget(liz)) continue;
                         float ld = Vector2.Distance(rootPos, liz.Body.pos);
-                        if (ld < bestD) { bestD = ld; candChunk = liz.Body; candLiz = liz; }
+                        float score = ScoreTarget(liz, ld);
+                        if (ld < bestD && score > bestScore) { bestD = ld; bestScore = score; candChunk = liz.Body; candLiz = liz; }
                     }
                 }
 
@@ -280,8 +303,7 @@ namespace RainWorldReplica
                     }
                     else if (grabbedLizard != null)
                     {
-                        grabbedLizard.consumed = true;
-                        grabbedLizard.ReleaseGrab();
+                        grabbedLizard.Consume();
                     }
                     grabbedChunk = null;
                     grabbedLizard = null;
@@ -309,6 +331,21 @@ namespace RainWorldReplica
                     }
                 }
             }
+        }
+
+        public override void ReleaseAllGrabs()
+        {
+            grabbedChunk = null;
+            grabbedLizard = null;
+            consumedPlayer = false;
+        }
+
+        protected override void OnDeath(RWCreature killer)
+        {
+            state = PolePlantState.Retracted;
+            stateTimer = 0;
+            leafFlare = 0f;
+            ReleaseAllGrabs();
         }
     }
 }

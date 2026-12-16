@@ -10,6 +10,7 @@ namespace RainWorldReplica
         BiteWindup,
         BiteSnap,
         BiteHit,
+        TailWhip,
         ArmorDeflect,
         Hurt,
         Death,
@@ -292,12 +293,19 @@ namespace RainWorldReplica
 
         public virtual void IntegrateBodyChunks(float gravity, float dragMultiplier = 1f, bool applyBuoyancy = true)
         {
+            IntegrateBodyChunks(gravity, dragMultiplier, gravity, dragMultiplier, applyBuoyancy);
+        }
+
+        public virtual void IntegrateBodyChunks(float airGravity, float airDragMultiplier,
+            float waterGravity, float waterDragMultiplier, bool applyBuoyancy)
+        {
             if (bodyChunks == null) return;
 
             bool nowInWater = false;
             for (int i = 0; i < bodyChunks.Length; i++)
             {
-                bodyChunks[i].Integrate(gravity, dragMultiplier);
+                bool inWater = room != null && room.hasWater && bodyChunks[i].pos.y < room.waterLevel;
+                bodyChunks[i].Integrate(inWater ? waterGravity : airGravity, inWater ? waterDragMultiplier : airDragMultiplier);
                 if (applyBuoyancy && room != null)
                     room.ApplyWaterBuoyancy(bodyChunks[i]);
 
@@ -491,6 +499,11 @@ namespace RainWorldReplica
 
         public void Init(RWCreature creature, float width = 34f, float height = 4.5f, bool alwaysShow = false)
         {
+            if (bgTr != null) Destroy(bgTr.gameObject);
+            if (fillTr != null) Destroy(fillTr.gameObject);
+            if (stunTr != null) Destroy(stunTr.gameObject);
+            if (whiteSprite != null) Destroy(whiteSprite);
+            if (whiteTex != null) Destroy(whiteTex);
             this.creature = creature;
             this.barWidth = width;
             this.barHeight = height;
@@ -525,7 +538,7 @@ namespace RainWorldReplica
 
         public void DrawBar()
         {
-            if (creature == null || creature.consumed)
+            if (creature == null || creature.consumed || (creature is SlugcatPlayer slugcat && slugcat.consumedByHazard))
             {
                 if (gameObject.activeSelf) gameObject.SetActive(false);
                 return;
@@ -540,7 +553,8 @@ namespace RainWorldReplica
             else if (visibilityTimer > 0f)
                 visibilityTimer -= 1f;
 
-            bool visible = alwaysShow || visibilityTimer > 0f;
+            bool hiddenByCamouflage = creature is WhiteLizard white && white.camoAmount > 0.5f;
+            bool visible = !hiddenByCamouflage && (alwaysShow || visibilityTimer > 0f);
             bgSR.enabled = visible;
             fillSR.enabled = visible && smoothFill > 0.005f;
             stunSR.enabled = visible && creature.IsAlive && creature.stunTimer > 0;

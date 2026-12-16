@@ -6,6 +6,7 @@ namespace RainWorldReplica
     public class LeviathanGraphics : MonoBehaviour
     {
         private Leviathan lev;
+        private RWLifeBar lifeBar;
 
         private Mesh bodyMesh;
         private Vector3[] bodyVerts;
@@ -58,6 +59,8 @@ namespace RainWorldReplica
         public void Init(Leviathan leviathan)
         {
             this.lev = leviathan;
+            lifeBar = gameObject.AddComponent<RWLifeBar>();
+            lifeBar.Init(leviathan, 52f, 5f);
             CreateVisuals();
         }
 
@@ -96,6 +99,7 @@ namespace RainWorldReplica
 
         public void DrawSprites(float timeStacker)
         {
+            if (lifeBar != null) lifeBar.DrawBar();
             int n = lev.chunks.Length;
 
             for (int i = 0; i < n; i++)
