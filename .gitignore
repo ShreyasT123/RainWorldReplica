@@ -1,0 +1,90 @@
+
+# ==============================
+# Unity Generated Directories
+# ==============================
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Bb]ackup
+
+# ==============================
+# Unity Cache
+# ==============================
+[Aa]rtifacts/
+[Bb]eepInAwesome/
+[Ss]ysinfo.txt
+
+# ==============================
+# IDE / Editors
+# ==============================
+.vs/
+.vscode/
+.idea/
+.gradle/
+
+# Visual Studio
+*.csproj
+*.sln
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svclog
+*.pdb
+*.mdb
+
+# JetBrains Rider
+*.sln.iml
+
+# ==============================
+# Build Outputs
+# ==============================
+*.apk
+*.aab
+*.unitypackage
+*.app
+*.exe
+*.dll
+*.so
+*.dylib
+
+# ==============================
+# OS Generated Files
+# ==============================
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ==============================
+# Crash Reports
+# ==============================
+sysinfo.txt
+crashlytics-build.properties
+
+# ==============================
+# Temporary Files
+# ==============================
+*.tmp
+*.temp
+*.bak
+*.swp
+*.orig
+
+# ==============================
+# Unity Addressables
+# ==============================
+ServerData/
+StreamingAssets/aa/
+
+# ==============================
+# User-specific
+# ==============================
+*.csproj.user
+*.unityproj
+*.sln.docstates
