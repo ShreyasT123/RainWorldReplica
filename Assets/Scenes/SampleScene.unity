@@ -233,7 +233,7 @@ Camera:
   m_RenderingPath: -1
   m_TargetTexture: {fileID: 0}
   m_TargetDisplay: 0
-  m_TargetEye: 0
+  m_TargetEye: 3
   m_HDR: 1
   m_AllowMSAA: 0
   m_AllowDynamicResolution: 0
@@ -369,7 +369,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 915813039}
-  - component: {fileID: 915813040}
+  - component: {fileID: 915813041}
   m_Layer: 0
   m_Name: GameManager
   m_TagString: Untagged
@@ -392,7 +392,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &915813040
+--- !u!114 &915813041
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -401,9 +401,54 @@ MonoBehaviour:
   m_GameObject: {fileID: 915813038}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3ae78e72d08f405418c491c4327b393a, type: 3}
+  m_Script: {fileID: 11500000, guid: 821caa31be9c2e440b72d10dd23620f6, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::RainWorldReplica.RWGameManager
+  m_EditorClassIdentifier: Assembly-CSharp::RainWorldReplica.LizardDevManager
+  roomSettings:
+    width: 76
+    height: 44
+    gravity: 0.9
+    includeWaterPool: 0
+    waterLevelTiles: 3.6
+    showTileGrid: 1
+  simulationSpeed: 1
+  ticksPerSecond: 40
+  paused: 0
+  spawnSlugcat: 1
+  invincibleSlugcat: 1
+  playerSpawnTile: {x: 6, y: 5}
+  rockCount: 5
+  initialLizards:
+  - species: 0
+    tilePos: {x: 0, y: 0}
+    enabled: 0
+  - species: 0
+    tilePos: {x: 0, y: 0}
+    enabled: 0
+  - species: 0
+    tilePos: {x: 0, y: 0}
+    enabled: 0
+  - species: 0
+    tilePos: {x: 0, y: 0}
+    enabled: 0
+  - species: 0
+    tilePos: {x: 0, y: 0}
+    enabled: 0
+  - species: 0
+    tilePos: {x: 0, y: 0}
+    enabled: 0
+  - species: 0
+    tilePos: {x: 0, y: 0}
+    enabled: 0
+  - species: 0
+    tilePos: {x: 0, y: 0}
+    enabled: 0
+  - species: 0
+    tilePos: {x: 0, y: 0}
+    enabled: 0
+  showHUD: 1
+  drawPhysicsGizmos: 1
+  cameraOrthoSize: 230
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
